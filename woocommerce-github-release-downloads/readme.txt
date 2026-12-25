@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,7 +27,7 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 = Setup =
 
 1. Create a GitHub Personal Access Token with access to the private repository (classic token with `repo` scope, or a fine-grained token with "Contents: Read-only").
-2. In WordPress admin go to WooCommerce → Settings → Advanced → (GitHub Release Downloads section) and paste the token.
+2. In WordPress admin go to WooCommerce → GitHub Releases (or Plugins → GitHub Release Downloads → Settings) and paste the token.
 3. Edit a product → GitHub Releases tab → enter `owner/repository` and pick the asset.
 4. Publish a GitHub release with that asset attached. Done!
 
@@ -35,9 +35,14 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 
 1. Upload the `woocommerce-github-release-downloads` folder to `/wp-content/plugins/`.
 2. Activate the plugin through the Plugins screen.
-3. Configure your GitHub token under WooCommerce settings.
+3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.0.1 =
+* Added a dedicated settings page under WooCommerce → GitHub Releases (the token field was previously registered into WooCommerce's native settings screen, which was hard to find).
+* Added a "Settings" link on the Plugins screen.
+* Added in-page usage instructions on the settings page.
 
 = 1.0.0 =
 * Initial release.

@@ -20,21 +20,116 @@ class WC_GRD_Admin {
 		add_filter( 'woocommerce_product_data_tabs', array( $this, 'add_product_tab' ), 20, 1 );
 		add_action( 'woocommerce_product_data_panels', array( $this, 'render_product_panel' ) );
 		add_action( 'woocommerce_process_product_meta', array( $this, 'save_product_meta' ) );
+		add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_post_wc_grd_refresh_assets', array( $this, 'handle_refresh_assets' ) );
+		add_action( 'admin_post_wc_grd_save_token', array( $this, 'handle_save_token' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( WC_GRD_FILE ), array( $this, 'plugin_action_links' ) );
 	}
 
 	/**
-	 * Register the WooCommerce settings section + fields.
+	 * Add a "Settings" link on the Plugins screen.
+	 *
+	 * @param array $links Existing action links.
+	 * @return array
+	 */
+	public function plugin_action_links( $links ) {
+		$url    = admin_url( 'admin.php?page=wc-grd-settings' );
+		$link   = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Settings', 'wc-github-releases' ) . '</a>';
+		return array_merge( array( $link ), (array) $links );
+	}
+
+	/**
+	 * Register a dedicated settings page under the WooCommerce menu.
+	 */
+	public function register_settings_page() {
+		add_submenu_page(
+			'woocommerce',
+			__( 'GitHub Release Downloads', 'wc-github-releases' ),
+			__( 'GitHub Releases', 'wc-github-releases' ),
+			'manage_woocommerce',
+			'wc-grd-settings',
+			array( $this, 'render_settings_page' )
+		);
+	}
+
+	/**
+	 * Render the dedicated settings page.
+	 */
+	public function render_settings_page() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'wc-github-releases' ) );
+		}
+
+		$saved = isset( $_GET['settings-updated'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		?>
+		<div class="wrap">
+			<h1><?php esc_html_e( 'WooCommerce GitHub Release Downloads', 'wc-github-releases' ); ?></h1>
+
+			<?php if ( $saved ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'wc-github-releases' ); ?></p></div>
+			<?php endif; ?>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="wc_grd_save_token" />
+				<?php wp_nonce_field( 'wc_grd_save_token', 'wc_grd_nonce' ); ?>
+
+				<table class="form-table" role="presentation">
+					<tbody>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_token"><?php esc_html_e( 'GitHub Personal Access Token', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="password" name="<?php echo esc_attr( WC_GRD_TOKEN_OPTION ); ?>" id="wc_grd_token"
+									value="<?php echo esc_attr( $this->github->get_token() ); ?>"
+									class="regular-text" autocomplete="new-password" />
+								<p class="description">
+									<?php esc_html_e( 'Create a classic token with the "repo" scope (or a fine-grained token with Contents: Read-only on the private repositories). The token is stored on this site only and never sent to customers.', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+
+				<?php submit_button( __( 'Save Changes', 'wc-github-releases' ) ); ?>
+			</form>
+
+			<hr />
+
+			<h2><?php esc_html_e( 'How to use', 'wc-github-releases' ); ?></h2>
+			<ol style="list-style:decimal inside;max-width:600px;">
+				<li><?php esc_html_e( 'Paste a GitHub token above and save.', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'Edit a product and open the "GitHub Releases" tab in the product data panel.', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'Enter the repository as owner/repository and pick the release asset (e.g. my-app.zip).', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'Publish a GitHub release with that asset attached. Buyers then get a secure, expiring download link on their order page and in order emails.', 'wc-github-releases' ); ?></li>
+			</ol>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Handle the settings form submission.
+	 */
+	public function handle_save_token() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'You do not have permission to do that.', 'wc-github-releases' ) );
+		}
+
+		check_admin_referer( 'wc_grd_save_token', 'wc_grd_nonce' );
+
+		$token = isset( $_POST[ WC_GRD_TOKEN_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_TOKEN_OPTION ] ) ) : '';
+		update_option( WC_GRD_TOKEN_OPTION, $token );
+
+		wp_safe_redirect( admin_url( 'admin.php?page=wc-grd-settings&settings-updated=1' ) );
+		exit;
+	}
+
+	/**
+	 * Keep the option registered for backwards compatibility with
+	 * WooCommerce's generic settings API consumers.
 	 */
 	public function register_settings() {
-		add_settings_section(
-			'wc_grd_section',
-			__( 'GitHub Release Downloads', 'wc-github-releases' ),
-			'__return_false',
-			'woocommerce'
-		);
-
 		register_setting(
 			'woocommerce_settings',
 			WC_GRD_TOKEN_OPTION,
@@ -43,26 +138,6 @@ class WC_GRD_Admin {
 				'sanitize_callback' => 'sanitize_text_field',
 			)
 		);
-
-		add_settings_field(
-			WC_GRD_TOKEN_OPTION,
-			__( 'GitHub Personal Access Token', 'wc-github-releases' ),
-			array( $this, 'render_token_field' ),
-			'woocommerce',
-			'wc_grd_section'
-		);
-	}
-
-	public function render_token_field() {
-		$value = get_option( WC_GRD_TOKEN_OPTION, '' );
-		printf(
-			'<input type="password" name="%1$s" id="%1$s" value="%2$s" class="input-text regular-text" autocomplete="new-password" />',
-			esc_attr( WC_GRD_TOKEN_OPTION ),
-			esc_attr( $value )
-		);
-		echo '<p class="description">' .
-			esc_html__( 'Create a classic token with the "repo" scope (or a fine-grained token with Contents: Read on the private repositories). The token is stored on this site only and never sent to customers.', 'wc-github-releases' ) .
-			'</p>';
 	}
 
 	/**
