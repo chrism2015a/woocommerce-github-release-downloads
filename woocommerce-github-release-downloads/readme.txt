@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,9 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.2.1 =
+* Plugin author changed to Mottershead IT Services.
 
 = 1.2.0 =
 * New block-editor sidebar panel "GitHub Releases" in the product editor (right-hand settings sidebar), since the classic product data tab does not appear in the block-based product editor.
