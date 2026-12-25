@@ -25,6 +25,7 @@ class WC_GRD_Admin {
 		add_action( 'admin_post_wc_grd_refresh_assets', array( $this, 'handle_refresh_assets' ) );
 		add_action( 'admin_post_wc_grd_save_token', array( $this, 'handle_save_token' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( WC_GRD_FILE ), array( $this, 'plugin_action_links' ) );
+		add_action( 'init', array( $this, 'register_product_panel_fallback' ) );
 	}
 
 	/**
@@ -142,14 +143,51 @@ class WC_GRD_Admin {
 
 	/**
 	 * Add a "GitHub Releases" tab to the product data panel.
+	 *
+	 * Shown for every product type (including virtual/downloadable), because
+	 * software products are usually sold as virtual goods.
 	 */
 	public function add_product_tab( $tabs ) {
 		$tabs['wc_grd'] = array(
 			'label'  => __( 'GitHub Releases', 'wc-github-releases' ),
 			'target' => 'wc_grd_product_data',
-			'class'  => array( 'hide_if_virtual', 'hide_if_downloadable' ),
+			'class'  => array(),
 		);
 		return $tabs;
+	}
+
+	/**
+	 * Register the product data panel as a fallback in case theme or
+	 * block-editor hooks interfere with the classic panel rendering.
+	 */
+	public function register_product_panel_fallback() {
+		if ( function_exists( 'register_post_meta' ) ) {
+			// Ensure the meta keys exist so the block editor doesn't strip them.
+			register_post_meta(
+				'product',
+				WC_GRD_PRODUCT_KEY,
+				array(
+					'single'            => true,
+					'type'              => 'string',
+					'show_in_rest'      => false,
+					'auth_callback'     => function () {
+						return current_user_can( 'edit_posts' );
+					},
+				)
+			);
+			register_post_meta(
+				'product',
+				WC_GRD_ASSET_KEY,
+				array(
+					'single'            => true,
+					'type'              => 'string',
+					'show_in_rest'      => false,
+					'auth_callback'     => function () {
+						return current_user_can( 'edit_posts' );
+					},
+				)
+			);
+		}
 	}
 
 	/**
