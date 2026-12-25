@@ -1,0 +1,43 @@
+=== WooCommerce GitHub Release Downloads ===
+Contributors: chrism2015a
+Tags: woocommerce, github, downloads, digital goods, releases
+Requires at least: 6.0
+Tested up to: 6.7
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Sell software on WooCommerce and deliver files from private GitHub releases with secure, expiring download links.
+
+== Description ==
+
+WooCommerce GitHub Release Downloads lets you attach a private GitHub repository to any WooCommerce product. When a customer buys the product, they receive a secure download link for the release asset you choose — the token never leaves your server, and every link is HMAC-signed and expires after one hour.
+
+= Features =
+
+* Attach any GitHub repository (public or private) to a product via a dedicated "GitHub Releases" tab.
+* Pick which release asset customers receive (e.g. `my-app.zip`).
+* When you publish a newer GitHub release containing the same asset name, customers automatically get the new file — no store changes needed.
+* Download links are shown on the order view page, order details page, and in WooCommerce order emails.
+* Signed, expiring (1 hour) download URLs served through your site — the GitHub token is never exposed to customers.
+* Daily release cache so GitHub API rate limits are not an issue.
+* "Refresh asset list" button to pull the latest assets without leaving the product screen.
+
+= Setup =
+
+1. Create a GitHub Personal Access Token with access to the private repository (classic token with `repo` scope, or a fine-grained token with "Contents: Read-only").
+2. In WordPress admin go to WooCommerce → Settings → Advanced → (GitHub Release Downloads section) and paste the token.
+3. Edit a product → GitHub Releases tab → enter `owner/repository` and pick the asset.
+4. Publish a GitHub release with that asset attached. Done!
+
+== Installation ==
+
+1. Upload the `woocommerce-github-release-downloads` folder to `/wp-content/plugins/`.
+2. Activate the plugin through the Plugins screen.
+3. Configure your GitHub token under WooCommerce settings.
+
+== Changelog ==
+
+= 1.0.0 =
+* Initial release.

@@ -1,0 +1,346 @@
+<?php
+/**
+ * GitHub API client: fetches releases from private repositories and serves files securely.
+ *
+ * @package WC_Github_Releases
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class WC_GRD_Github {
+
+	const CACHE_OPTION      = 'wc_grd_release_cache';
+	const CACHE_LIFETIME    = DAY_IN_SECONDS; // Re-check GitHub at most once per day.
+	const DOWNLOAD_LIFETIME = HOUR_IN_SECONDS; // Signed download links expire after 1 hour.
+
+	/**
+	 * The personal access token used for private repos.
+	 *
+	 * @return string
+	 */
+	public function get_token() {
+		$token = get_option( WC_GRD_TOKEN_OPTION, '' );
+		return is_string( $token ) ? trim( $token ) : '';
+	}
+
+	/**
+	 * Parse "owner/repo" input into parts.
+	 *
+	 * @param string $repo Repo slug, e.g. "chrism2015a/my-app".
+	 * @return array{0:string,1:string}|WP_Error
+	 */
+	public function parse_repo( $repo ) {
+		$repo = trim( (string) $repo );
+
+		// Accept full URLs too.
+		if ( false !== strpos( $repo, 'github.com' ) ) {
+			$parts = wp_parse_url( $repo );
+			$path  = isset( $parts['path'] ) ? trim( $parts['path'], '/' ) : '';
+			$repo  = $path;
+		}
+
+		$repo = trim( $repo, '/' );
+		$bits = explode( '/', $repo );
+
+		if ( 2 !== count( $bits ) || '' === $bits[0] || '' === $bits[1] ) {
+			return new WP_Error(
+				'wc_grd_invalid_repo',
+				__( 'Invalid repository format. Use "owner/repository".', 'wc-github-releases' )
+			);
+		}
+
+		$owner = preg_replace( '/[^A-Za-z0-9_.-]/', '', $bits[0] );
+		$name  = preg_replace( '/[^A-Za-z0-9_.-]/', '', $bits[1] );
+
+		if ( empty( $owner ) || empty( $name ) ) {
+			return new WP_Error(
+				'wc_grd_invalid_repo',
+				__( 'Invalid repository name.', 'wc-github-releases' )
+			);
+		}
+
+		return array( $owner, $name );
+	}
+
+	/**
+	 * HTTP helper for the GitHub API.
+	 *
+	 * @param string $path API path, e.g. "/repos/owner/name/releases/latest".
+	 * @return array|WP_Error Decoded JSON body on success.
+	 */
+	public function api_get( $path ) {
+		$token = $this->get_token();
+
+		if ( empty( $token ) ) {
+			return new WP_Error(
+				'wc_grd_no_token',
+				__( 'GitHub token is not configured. Add one under WooCommerce → Settings → Integration.', 'wc-github-releases' )
+			);
+		}
+
+		$url    = 'https://api.github.com' . $path;
+		$response = wp_remote_get(
+			$url,
+			array(
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $token,
+					'Accept'        => 'application/vnd.github+json',
+					'User-Agent'    => 'WooCommerce-GitHub-Releases/' . WC_GRD_VERSION,
+				),
+				'timeout' => 20,
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		if ( 404 === $code ) {
+			return new WP_Error(
+				'wc_grd_not_found',
+				__( 'Repository or release not found. Check the repository name and that the token can access it.', 'wc-github-releases' )
+			);
+		}
+
+		if ( 401 === $code ) {
+			return new WP_Error(
+				'wc_grd_auth',
+				__( 'GitHub rejected the token. Verify the token has access to the repository - classic tokens need the repo scope.', 'wc-github-releases' )
+			);
+		}
+
+		if ( $code < 200 || $code >= 300 ) {
+			return new WP_Error(
+				'wc_grd_api_error',
+				__( 'GitHub API error. Please try again later.', 'wc-github-releases' )
+			);
+		}
+
+		return is_array( $body ) ? $body : new WP_Error( 'wc_grd_bad_json', __( 'Unexpected GitHub response.', 'wc-github-releases' ) );
+	}
+
+	/**
+	 * Get the latest release for a repo (cached daily).
+	 *
+	 * @param string $repo      "owner/repo".
+	 * @param bool   $force_bypass_cache Skip the cache.
+	 * @return array|WP_Error Release object.
+	 */
+	public function get_latest_release( $repo, $force_bypass_cache = false ) {
+		$parsed = $this->parse_repo( $repo );
+		if ( is_wp_error( $parsed ) ) {
+			return $parsed;
+		}
+
+		list( $owner, $name ) = $parsed;
+		$cache_key = strtolower( $owner . '/' . $name );
+
+		if ( ! $force_bypass_cache ) {
+			$cache = get_option( self::CACHE_OPTION, array() );
+			if ( isset( $cache[ $cache_key ] ) && ( time() - $cache[ $cache_key ]['time'] ) < self::CACHE_LIFETIME ) {
+				return $cache[ $cache_key ]['data'];
+			}
+		}
+
+		$release = $this->api_get( "/repos/{$owner}/{$name}/releases/latest" );
+
+		if ( is_wp_error( $release ) ) {
+			return $release;
+		}
+
+		if ( empty( $release['assets'] ) || ! is_array( $release['assets'] ) ) {
+			return new WP_Error(
+				'wc_grd_no_assets',
+				__( 'The latest release has no downloadable assets attached.', 'wc-github-releases' )
+			);
+		}
+
+		$cache           = is_array( get_option( self::CACHE_OPTION, array() ) ) ? get_option( self::CACHE_OPTION, array() ) : array();
+		$cache[ $cache_key ] = array(
+			'time' => time(),
+			'data' => $release,
+		);
+		update_option( self::CACHE_OPTION, $cache, false );
+
+		return $release;
+	}
+
+	/**
+	 * List asset names for a repo's latest release.
+	 *
+	 * @param string $repo "owner/repo".
+	 * @return array|WP_Error List of arrays with name/size.
+	 */
+	public function get_assets( $repo ) {
+		$release = $this->get_latest_release( $repo );
+		if ( is_wp_error( $release ) ) {
+			return $release;
+		}
+
+		$assets = array();
+		foreach ( $release['assets'] as $asset ) {
+			if ( ! empty( $asset['name'] ) ) {
+				$assets[] = array(
+					'name' => $asset['name'],
+					'size' => isset( $asset['size'] ) ? (int) $asset['size'] : 0,
+				);
+			}
+		}
+
+		return $assets;
+	}
+
+	/**
+	 * Find a specific asset within the latest release.
+	 *
+	 * @param string $repo      "owner/repo".
+	 * @param string $asset_name Asset file name to look for.
+	 * @return array|WP_Error Asset object.
+	 */
+	public function find_asset( $repo, $asset_name ) {
+		$assets = $this->get_assets( $repo );
+		if ( is_wp_error( $assets ) ) {
+			return $assets;
+		}
+
+		foreach ( $assets as $asset ) {
+			if ( 0 === strcasecmp( $asset['name'], $asset_name ) ) {
+				return $asset;
+			}
+		}
+
+		return new WP_Error(
+			'wc_grd_asset_missing',
+			__( 'The configured asset was not found in the latest release. Pick a new asset or publish a new release.', 'wc-github-releases' )
+		);
+	}
+
+	/**
+	 * Create a signed, expiring download URL for an asset.
+	 *
+	 * The URL points at admin-ajax.php so the customer never sees the
+	 * GitHub token or the raw GitHub asset URL.
+	 *
+	 * @param int    $order_id   Order ID (recorded for logging).
+	 * @param string $repo       "owner/repo".
+	 * @param string $asset_name Asset file name.
+	 * @return string|WP_Error Signed URL.
+	 */
+	public function get_download_url( $order_id, $repo, $asset_name ) {
+		$parsed = $this->parse_repo( $repo );
+		if ( is_wp_error( $parsed ) ) {
+			return $parsed;
+		}
+
+		list( $owner, $name ) = $parsed;
+		$expiry = time() + self::DOWNLOAD_LIFETIME;
+
+		$args = array(
+			'key'  => 'wc_grd_download',
+			'o'    => absint( $order_id ),
+			'r'    => $owner . '/' . $name,
+			'a'    => rawurlencode( $asset_name ),
+			'e'    => $expiry,
+		);
+
+		$args['s'] = $this->sign( $args );
+
+		return add_query_arg( $args, admin_url( 'admin-ajax.php' ) );
+	}
+
+	/**
+	 * Build the HMAC signature for download args.
+	 *
+	 * @param array $args Unsigned args.
+	 * @return string
+	 */
+	public function sign( $args ) {
+		unset( $args['s'] );
+		ksort( $args );
+		$pairs = array();
+		foreach ( $args as $key => $value ) {
+			$pairs[] = $key . '=' . $value;
+		}
+		return hash_hmac( 'sha256', implode( '&', $pairs ), wp_salt( 'auth' ) );
+	}
+
+	/**
+	 * Validate an incoming download request.
+	 *
+	 * @param array $args Request args from $_GET.
+	 * @return true|WP_Error
+	 */
+	public function validate_download_request( $args ) {
+		if ( empty( $args['s'] ) || ! hash_equals( $this->sign( $args ), (string) $args['s'] ) ) {
+			return new WP_Error( 'wc_grd_bad_signature', __( 'Invalid download link.', 'wc-github-releases' ) );
+		}
+
+		if ( empty( $args['e'] ) || time() > (int) $args['e'] ) {
+			return new WP_Error( 'wc_grd_expired', __( 'This download link has expired. Please request a new one from your order page.', 'wc-github-releases' ) );
+		}
+
+		if ( empty( $args['r'] ) || empty( $args['a'] ) ) {
+			return new WP_Error( 'wc_grd_missing_args', __( 'Invalid download link.', 'wc-github-releases' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Stream an asset to the browser. Uses the API's asset download URL
+	 * with Accept: application/octet-stream, which redirects to a short
+	 * lived, token-signed blob URL on GitHub's CDN.
+	 *
+	 * @param string $owner      Repo owner.
+	 * @param string $name       Repo name.
+	 * @param int    $asset_id   GitHub asset ID.
+	 * @param string $filename   File name to send.
+	 * @return true|WP_Error
+	 */
+	public function stream_asset( $owner, $name, $asset_id, $filename ) {
+		$token = $this->get_token();
+
+		if ( empty( $token ) ) {
+			return new WP_Error( 'wc_grd_no_token', __( 'GitHub token is not configured.', 'wc-github-releases' ) );
+		}
+
+		$url = "https://api.github.com/repos/{$owner}/{$name}/releases/assets/{$asset_id}";
+
+		$response = wp_remote_get(
+			$url,
+			array(
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $token,
+					'Accept'        => 'application/octet-stream',
+					'User-Agent'    => 'WooCommerce-GitHub-Releases/' . WC_GRD_VERSION,
+				),
+				'timeout'   => 60,
+				'filename'  => $filename,
+				'stream'    => true,
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return new WP_Error( 'wc_grd_stream_failed', __( 'The file could not be retrieved from GitHub. Please try again.', 'wc-github-releases' ) );
+		}
+
+		header( 'Content-Type: application/octet-stream', true, 200 );
+		header( 'Content-Disposition: attachment; filename="' . rawurlencode( $filename ) . '"' );
+		header( 'X-Content-Type-Options: nosniff' );
+
+		$body = wp_remote_retrieve_body( $response );
+		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- binary file stream.
+
+		exit;
+	}
+}

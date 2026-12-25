@@ -1,0 +1,178 @@
+<?php
+/**
+ * Frontend: shows the download button on order pages and streams the file
+ * through admin-ajax with an HMAC-signed, expiring link.
+ *
+ * @package WC_Github_Releases
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class WC_GRD_Frontend {
+
+	/** @var WC_GRD_Github */
+	private $github;
+
+	public function __construct( WC_GRD_Github $github ) {
+		$this->github = $github;
+
+		add_action( 'woocommerce_view_order', array( $this, 'render_order_downloads' ), 10, 1 );
+		add_action( 'woocommerce_email_after_order_table', array( $this, 'render_email_downloads' ), 10, 2 );
+
+		add_action( 'wp_ajax_wc_grd_download', array( $this, 'handle_download' ) );
+		add_action( 'wp_ajax_nopriv_wc_grd_download', array( $this, 'handle_download' ) );
+	}
+
+	/**
+	 * Find the GitHub download attached to an order item.
+	 *
+	 * @param WC_Order_Item_Product $item Order item.
+	 * @return array|null Config with repo, asset and product name.
+	 */
+	private function get_item_config( $item ) {
+		if ( ! $item instanceof WC_Order_Item_Product ) {
+			return null;
+		}
+
+		$product_id = $item->get_product_id();
+		$repo       = get_post_meta( $product_id, WC_GRD_PRODUCT_KEY, true );
+		$asset      = get_post_meta( $product_id, WC_GRD_ASSET_KEY, true );
+
+		if ( empty( $repo ) || empty( $asset ) ) {
+			return null;
+		}
+
+		return array(
+			'repo'  => $repo,
+			'asset' => $asset,
+			'name'  => $item->get_name(),
+		);
+	}
+
+	/**
+	 * Download button on the "View order" page (My account → Orders → View).
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public function render_order_downloads( $order_id ) {
+		$order = wc_get_order( $order_id );
+
+		if ( ! $order ) {
+			return;
+		}
+
+		// Only show to the order owner (or admins).
+		if ( ! current_user_can( 'view_order', $order ) ) {
+			return;
+		}
+
+		$items = $order->get_items();
+		$html  = '';
+
+		foreach ( $items as $item_id => $item ) {
+			$config = $this->get_item_config( $item );
+			if ( ! $config ) {
+				continue;
+			}
+
+			$url = $this->github->get_download_url( $order_id, $config['repo'], $config['asset'] );
+			if ( is_wp_error( $url ) ) {
+				continue;
+			}
+
+			$html .= '<p class="wc-grd-order-download">' .
+				'<a href="' . esc_url( $url ) . '" class="button wc-grd-download-button">' .
+				esc_html__( 'Download', 'wc-github-releases' ) . ' ' . esc_html( $config['name'] ) .
+				'</a> <span class="wc-grd-asset-name">(' . esc_html( $config['asset'] ) . ')</span>' .
+				'</p>';
+		}
+
+		if ( $html ) {
+			echo '<section class="woocommerce-customer-details wc-grd-downloads"><h2>' .
+				esc_html__( 'Your Downloads', 'wc-github-releases' ) . '</h2>' . wp_kses_post( $html ) . '</section>';
+		}
+	}
+
+	/**
+	 * Download button inside the processed/completed order emails.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @param bool     $sent_to_admin Whether the email is sent to admin.
+	 */
+	public function render_email_downloads( $order, $sent_to_admin ) {
+		if ( $sent_to_admin ) {
+			return;
+		}
+
+		$html = '';
+
+		foreach ( $order->get_items() as $item ) {
+			$config = $this->get_item_config( $item );
+			if ( ! $config ) {
+				continue;
+			}
+
+			$url = $this->github->get_download_url( $order->get_id(), $config['repo'], $config['asset'] );
+			if ( is_wp_error( $url ) ) {
+				continue;
+			}
+
+			$html .= '<p><a href="' . esc_url( $url ) . '"><strong>' .
+				esc_html__( 'Download your purchase', 'wc-github-releases' ) . ':</strong> ' .
+				esc_html( $config['name'] ) . '</a></p>';
+		}
+
+		echo wp_kses_post( $html );
+	}
+
+	/**
+	 * Handle the signed download request and stream the file.
+	 */
+	public function handle_download() {
+		$valid = $this->github->validate_download_request( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification
+
+		if ( is_wp_error( $valid ) ) {
+			wp_die( esc_html( $valid->get_error_message() ), '', array( 'response' => 403 ) );
+		}
+
+		$repo   = sanitize_text_field( wp_unslash( $_GET['r'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		$asset  = sanitize_text_field( rawurldecode( wp_unslash( $_GET['a'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		$parsed = $this->github->parse_repo( $repo );
+
+		if ( is_wp_error( $parsed ) ) {
+			wp_die( esc_html__( 'Invalid download link.', 'wc-github-releases' ), '', array( 'response' => 400 ) );
+		}
+
+		// Resolve the concrete asset (id) from the live release data.
+		$release = $this->github->get_latest_release( $repo, true );
+		if ( is_wp_error( $release ) ) {
+			wp_die( esc_html( $release->get_error_message() ), '', array( 'response' => 404 ) );
+		}
+
+		$found = null;
+		foreach ( $release['assets'] as $asset_obj ) {
+			if ( isset( $asset_obj['name'] ) && 0 === strcasecmp( $asset_obj['name'], $asset ) ) {
+				$found = $asset_obj;
+				break;
+			}
+		}
+
+		if ( ! $found || empty( $found['id'] ) ) {
+			wp_die(
+				esc_html__( 'This file is no longer available in the latest release. Please contact support.', 'wc-github-releases' ),
+				'',
+				array( 'response' => 404 )
+			);
+		}
+
+		// Allow re-download: keep the link valid within its window by
+		// regenerating it is the customer's job; here we just serve.
+		$result = $this->github->stream_asset( $parsed[0], $parsed[1], (int) $found['id'], $asset );
+
+		if ( is_wp_error( $result ) ) {
+			wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 502 ) );
+		}
+	}
+}
