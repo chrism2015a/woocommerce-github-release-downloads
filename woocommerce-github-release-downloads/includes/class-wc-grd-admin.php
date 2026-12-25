@@ -22,8 +22,8 @@ class WC_GRD_Admin {
 		add_action( 'woocommerce_process_product_meta', array( $this, 'save_product_meta' ) );
 		add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
-		add_action( 'admin_post_wc_grd_refresh_assets', array( $this, 'handle_refresh_assets' ) );
 		add_action( 'admin_post_wc_grd_save_token', array( $this, 'handle_save_token' ) );
+		add_action( 'wp_ajax_wc_grd_load_assets', array( $this, 'ajax_load_assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( WC_GRD_FILE ), array( $this, 'plugin_action_links' ) );
 		add_action( 'init', array( $this, 'register_product_panel_fallback' ) );
 	}
@@ -208,53 +208,132 @@ class WC_GRD_Admin {
 			}
 		}
 
-		$refresh_url = wp_nonce_url(
-			admin_url( 'admin-post.php?action=wc_grd_refresh_assets&product=' . $post_id ),
-			'wc_grd_refresh_' . $post_id
-		);
+		$nonce = wp_create_nonce( 'wc_grd_assets_' . $post_id );
 		?>
 		<div id="wc_grd_product_data" class="panel woocommerce_options_panel">
 			<div class="options_group">
 				<p class="form-field">
 					<label for="wc_grd_repo"><?php esc_html_e( 'GitHub Repository', 'wc-github-releases' ); ?></label>
 					<input type="text" name="<?php echo esc_attr( WC_GRD_PRODUCT_KEY ); ?>" id="wc_grd_repo"
-						value="<?php echo esc_attr( $repo ); ?>" placeholder="owner/repository" class="input-text wc_input_price" style="width:60%;" />
-					<span class="description"><?php esc_html_e( 'Private repository whose latest release should be offered with this product. Format: owner/repository.', 'wc-github-releases' ); ?></span>
+						value="<?php echo esc_attr( $repo ); ?>" placeholder="owner/repository" class="input-text wc_grd_repo_input" style="width:60%;" autocomplete="off" />
+					<span class="description"><?php esc_html_e( 'Private repository whose latest release should be offered with this product. Format: owner/repository (e.g. chrism2015a/bambuddy-live-print).', 'wc-github-releases' ); ?></span>
 				</p>
 
 				<p class="form-field">
 					<label for="wc_grd_asset"><?php esc_html_e( 'Release Asset', 'wc-github-releases' ); ?></label>
-					<?php if ( empty( $assets ) ) : ?>
-						<select name="<?php echo esc_attr( WC_GRD_ASSET_KEY ); ?>" id="wc_grd_asset" class="wc_select" style="width:60%;" disabled="disabled">
-							<option value=""><?php esc_html_e( '— No assets available —', 'wc-github-releases' ); ?></option>
-						</select>
-					<?php else : ?>
-						<select name="<?php echo esc_attr( WC_GRD_ASSET_KEY ); ?>" id="wc_grd_asset" class="wc_select" style="width:60%;">
-							<option value=""><?php esc_html_e( '— Select an asset —', 'wc-github-releases' ); ?></option>
-							<?php foreach ( $assets as $asset_item ) : ?>
-								<option value="<?php echo esc_attr( $asset_item['name'] ); ?>" <?php selected( $asset, $asset_item['name'] ); ?>>
-									<?php
-									echo esc_html( $asset_item['name'] );
-									echo $asset_item['size'] ? ' (' . size_format( $asset_item['size'] ) . ')' : '';
-									?>
-								</option>
-							<?php endforeach; ?>
-						</select>
-						<a href="<?php echo esc_url( $refresh_url ); ?>" class="button" style="margin-left:8px;">
-							<?php esc_html_e( 'Refresh asset list', 'wc-github-releases' ); ?>
-						</a>
-					<?php endif; ?>
-					<span class="description">
+					<select name="<?php echo esc_attr( WC_GRD_ASSET_KEY ); ?>" id="wc_grd_asset" class="wc_select" style="width:60%;">
+						<option value=""><?php esc_html_e( '— Select an asset —', 'wc-github-releases' ); ?></option>
+						<?php foreach ( $assets as $asset_item ) : ?>
+							<option value="<?php echo esc_attr( $asset_item['name'] ); ?>" <?php selected( $asset, $asset_item['name'] ); ?>>
+								<?php
+								echo esc_html( $asset_item['name'] );
+								echo $asset_item['size'] ? ' (' . size_format( $asset_item['size'] ) . ')' : '';
+								?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+					<button type="button" class="button" id="wc_grd_load_assets" style="margin-left:8px;">
+						<?php esc_html_e( 'Load assets', 'wc-github-releases' ); ?>
+					</button>
+					<span class="description" id="wc_grd_asset_status">
 						<?php
 						echo $error
 							? '<span style="color:#d63638;">' . esc_html( $error ) . '</span>'
-							: esc_html__( 'Customers receive the file with this exact name from the latest release. When a newer release is published, the same asset name is served automatically.', 'wc-github-releases' );
+							: esc_html__( 'Enter the repository above and click "Load assets" to fetch the files from its latest release. Customers receive the file with this exact name; newer releases with the same asset name are served automatically.', 'wc-github-releases' );
 						?>
 					</span>
 				</p>
 			</div>
+
+			<script type="text/javascript">
+			(function () {
+				var btn = document.getElementById( 'wc_grd_load_assets' );
+				var repoInput = document.getElementById( 'wc_grd_repo' );
+				var assetSelect = document.getElementById( 'wc_grd_asset' );
+				var status = document.getElementById( 'wc_grd_asset_status' );
+				if ( ! btn ) { return; }
+
+				btn.addEventListener( 'click', function () {
+					var repo = ( repoInput.value || '' ).trim();
+					if ( ! repo ) {
+						status.innerHTML = '<span style="color:#d63638;"><?php echo esc_js( __( 'Enter a repository first (owner/repository).', 'wc-github-releases' ) ); ?></span>';
+						return;
+					}
+
+					btn.disabled = true;
+					status.textContent = '<?php echo esc_js( __( 'Loading assets…', 'wc-github-releases' ) ); ?>';
+
+					var body = new URLSearchParams();
+					body.append( 'action', 'wc_grd_load_assets' );
+					body.append( 'product', '<?php echo esc_js( $post_id ); ?>' );
+					body.append( 'repo', repo );
+					body.append( '_wpnonce', '<?php echo esc_js( $nonce ); ?>' );
+
+					fetch( ajaxurl, {
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+						body: body.toString()
+					} )
+						.then( function ( r) { return r.json(); } )
+						.then( function ( data ) {
+							btn.disabled = false;
+							if ( ! data || ! data.success ) {
+								status.innerHTML = '<span style="color:#d63638;"><?php echo esc_js( __( 'Could not load assets.', 'wc-github-releases' ) ); ?></span>';
+								return;
+							}
+							assetSelect.innerHTML = '';
+							var placeholder = document.createElement( 'option' );
+							placeholder.value = '';
+							placeholder.textContent = '<?php echo esc_js( __( '— Select an asset —', 'wc-github-releases' ) ); ?>';
+							assetSelect.appendChild( placeholder );
+							( data.data.assets || [] ).forEach( function ( asset ) {
+								var opt = document.createElement( 'option' );
+								opt.value = asset.name;
+								opt.textContent = asset.name + ( asset.size_label ? ' (' + asset.size_label + ')' : '' );
+								assetSelect.appendChild( opt );
+							} );
+							status.textContent = '<?php echo esc_js( __( 'Assets loaded. Pick one and update the product to save.', 'wc-github-releases' ) ); ?>';
+						} )
+						.catch( function () {
+							btn.disabled = false;
+							status.innerHTML = '<span style="color:#d63638;"><?php echo esc_js( __( 'Request failed. Check the GitHub token and repository name.', 'wc-github-releases' ) ); ?></span>';
+						} );
+				} );
+			} );
+			</script>
 		</div>
 		<?php
+	}
+
+	/**
+	 * AJAX: return the latest release assets for a repo.
+	 */
+	public function ajax_load_assets() {
+		$post_id = isset( $_POST['product'] ) ? absint( $_POST['product'] ) : 0;
+
+		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Not allowed.', 'wc-github-releases' ) ), 403 );
+		}
+
+		check_ajax_referer( 'wc_grd_assets_' . $post_id );
+
+		$repo = isset( $_POST['repo'] ) ? sanitize_text_field( wp_unslash( $_POST['repo'] ) ) : '';
+		$assets = $this->github->get_assets( $repo );
+
+		if ( is_wp_error( $assets ) ) {
+			wp_send_json_error( array( 'message' => $assets->get_error_message() ), 400 );
+		}
+
+		$payload = array();
+		foreach ( $assets as $asset ) {
+			$payload[] = array(
+				'name'       => $asset['name'],
+				'size_label' => $asset['size'] ? size_format( $asset['size'] ) : '',
+			);
+		}
+
+		wp_send_json_success( array( 'assets' => $payload ) );
 	}
 
 	/**
@@ -282,30 +361,4 @@ class WC_GRD_Admin {
 		update_post_meta( $post_id, WC_GRD_ASSET_KEY, $asset );
 	}
 
-	/**
-	 * Handle "Refresh asset list" from the product edit screen.
-	 */
-	public function handle_refresh_assets() {
-		$product_id = isset( $_GET['product'] ) ? absint( $_GET['product'] ) : 0;
-
-		if ( ! $product_id || ! current_user_can( 'edit_post', $product_id ) ) {
-			wp_die( esc_html__( 'You are not allowed to do that.', 'wc-github-releases' ) );
-		}
-
-		check_admin_referer( 'wc_grd_refresh_' . $product_id );
-
-		// Bust the cached release so the redirect lands on fresh data.
-		delete_option( WC_GRD_Github::CACHE_OPTION );
-
-		wp_safe_redirect(
-			add_query_arg(
-				array(
-					'post' => $product_id,
-					'tab'  => 'wc_grd',
-				),
-				admin_url( 'post.php' )
-			)
-		);
-		exit;
-	}
 }

@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,10 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.1.1 =
+* Fixed the repository field being mangled while typing: it used WooCommerce's price-input CSS class, whose JavaScript stripped non-numeric characters from the value (e.g. "chrism2015a/bambuddy-live-print" became "2015").
+* Replaced the page-reload "Refresh asset list" button with an AJAX "Load assets" button that fills the asset dropdown without leaving the product screen, with clear error messages for bad tokens or repository names.
 
 = 1.1.0 =
 * The "GitHub Releases" product tab is now shown for all product types, including virtual and downloadable products (software products are usually virtual). Previously it was hidden by the hide_if_virtual/hide_if_downloadable classes.

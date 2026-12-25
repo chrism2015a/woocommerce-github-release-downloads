@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WooCommerce GitHub Release Downloads
  * Description:       Attach a private GitHub repository to WooCommerce products and give customers a secure, expiring download link for the latest release asset.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Chris M
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WC_GRD_VERSION', '1.1.0' );
+define( 'WC_GRD_VERSION', '1.1.1' );
 define( 'WC_GRD_FILE', __FILE__ );
 define( 'WC_GRD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WC_GRD_TOKEN_OPTION', 'wc_grd_github_token' );
