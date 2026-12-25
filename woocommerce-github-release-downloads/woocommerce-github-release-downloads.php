@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WooCommerce GitHub Release Downloads
  * Description:       Attach a private GitHub repository to WooCommerce products and give customers a secure, expiring download link for the latest release asset.
- * Version:           1.1.1
+ * Version:           1.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Chris M
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WC_GRD_VERSION', '1.1.1' );
+define( 'WC_GRD_VERSION', '1.2.0' );
 define( 'WC_GRD_FILE', __FILE__ );
 define( 'WC_GRD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WC_GRD_TOKEN_OPTION', 'wc_grd_github_token' );
@@ -25,6 +25,7 @@ define( 'WC_GRD_DOWNLOAD_KEY', '_wc_grd_github_download' );
 require_once WC_GRD_DIR . 'includes/class-wc-grd-github.php';
 require_once WC_GRD_DIR . 'includes/class-wc-grd-admin.php';
 require_once WC_GRD_DIR . 'includes/class-wc-grd-frontend.php';
+require_once WC_GRD_DIR . 'includes/class-wc-grd-block-editor.php';
 
 /**
  * Main plugin singleton.
@@ -43,6 +44,9 @@ final class WC_Github_Releases {
 	/** @var WC_GRD_Frontend */
 	public $frontend;
 
+	/** @var WC_GRD_Block_Editor */
+	public $block_editor;
+
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -51,9 +55,10 @@ final class WC_Github_Releases {
 	}
 
 	private function __construct() {
-		$this->github   = new WC_GRD_Github();
-		$this->admin    = new WC_GRD_Admin( $this->github );
-		$this->frontend = new WC_GRD_Frontend( $this->github );
+		$this->github       = new WC_GRD_Github();
+		$this->admin        = new WC_GRD_Admin( $this->github );
+		$this->frontend     = new WC_GRD_Frontend( $this->github );
+		$this->block_editor = new WC_GRD_Block_Editor( $this->github );
 	}
 }
 

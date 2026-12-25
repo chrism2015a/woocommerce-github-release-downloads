@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,11 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.2.0 =
+* New block-editor sidebar panel "GitHub Releases" in the product editor (right-hand settings sidebar), since the classic product data tab does not appear in the block-based product editor.
+* Asset list now loads via the REST API with clear error messages, and falls back to the newest release that actually has uploaded files (releases created without attached assets are skipped).
+* Repository field saves reliably; no page reloads required.
 
 = 1.1.1 =
 * Fixed the repository field being mangled while typing: it used WooCommerce's price-input CSS class, whose JavaScript stripped non-numeric characters from the value (e.g. "chrism2015a/bambuddy-live-print" became "2015").

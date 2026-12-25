@@ -173,11 +173,15 @@ class WC_GRD_Github {
 	/**
 	 * List asset names for a repo's latest release.
 	 *
-	 * @param string $repo "owner/repo".
+	 * Releases with no uploaded assets are skipped so the plugin falls
+	 * back to the most recent release that actually has files.
+	 *
+	 * @param string $repo              "owner/repo".
+	 * @param bool   $force_bypass_cache Skip the cache.
 	 * @return array|WP_Error List of arrays with name/size.
 	 */
-	public function get_assets( $repo ) {
-		$release = $this->get_latest_release( $repo );
+	public function get_assets( $repo, $force_bypass_cache = false ) {
+		$release = $this->find_release_with_assets( $repo, $force_bypass_cache );
 		if ( is_wp_error( $release ) ) {
 			return $release;
 		}
@@ -196,7 +200,96 @@ class WC_GRD_Github {
 	}
 
 	/**
-	 * Find a specific asset within the latest release.
+	 * Walk recent releases until one has at least one uploaded asset.
+	 *
+	 * Many CI pipelines create releases without attaching files (or attach
+	 * them afterwards); customers should always get the newest release that
+	 * actually contains the file.
+	 *
+	 * @param string $repo              "owner/repo".
+	 * @param bool   $force_bypass_cache Skip the cache.
+	 * @return array|WP_Error Release with a non-empty assets array.
+	 */
+	private function find_release_with_assets( $repo, $force_bypass_cache = false ) {
+		$releases = $this->get_releases( $repo, $force_bypass_cache );
+		if ( is_wp_error( $releases ) ) {
+			return $releases;
+		}
+
+		foreach ( $releases as $release ) {
+			if ( ! empty( $release['assets'] ) ) {
+				return $release;
+			}
+		}
+
+		return new WP_Error(
+			'wc_grd_no_assets',
+			__( 'No release in this repository has any uploaded files yet. Publish a release with the file attached as a release asset.', 'wc-github-releases' )
+		);
+	}
+
+	/**
+	 * List recent non-draft, non-prerelease releases with their assets.
+	 *
+	 * @param string $repo              "owner/repo".
+	 * @param bool   $force_bypass_cache Skip the cache.
+	 * @return array|WP_Error
+	 */
+	public function get_releases( $repo, $force_bypass_cache = false ) {
+		$cache_key = 'releases_' . $repo;
+		$cache     = get_option( self::CACHE_OPTION, array() );
+
+		if ( ! $force_bypass_cache && isset( $cache[ $cache_key ] ) && $cache[ $cache_key ]['time'] > time() - self::CACHE_LIFETIME ) {
+			return $cache[ $cache_key ]['data'];
+		}
+
+		$parsed = $this->parse_repo( $repo );
+		if ( is_wp_error( $parsed ) ) {
+			return $parsed;
+		}
+
+		$response = $this->api_get( '/repos/' . $parsed[0] . '/' . $parsed[1] . '/releases?per_page=20' );
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$releases = array();
+		foreach ( (array) $response as $item ) {
+			if ( ! empty( $item['draft'] ) || ! empty( $item['prerelease'] ) ) {
+				continue;
+			}
+
+			$assets = array();
+			foreach ( (array) ( isset( $item['assets'] ) ? $item['assets'] : array() ) as $asset ) {
+				if ( ! empty( $asset['name'] ) ) {
+					$assets[] = array(
+						'name'    => $asset['name'],
+						'size'    => isset( $asset['size'] ) ? (int) $asset['size'] : 0,
+						'browser_download_url' => isset( $asset['browser_download_url'] ) ? $asset['browser_download_url'] : '',
+					);
+				}
+			}
+
+			$releases[] = array(
+				'tag_name' => isset( $item['tag_name'] ) ? $item['tag_name'] : '',
+				'assets'   => $assets,
+			);
+		}
+
+		if ( ! is_array( $cache ) ) {
+			$cache = array();
+		}
+		$cache[ $cache_key ] = array(
+			'time' => time(),
+			'data' => $releases,
+		);
+		update_option( self::CACHE_OPTION, $cache );
+
+		return $releases;
+	}
+
+	/**
+	 * Find a specific asset within the newest release that has files.
 	 *
 	 * @param string $repo      "owner/repo".
 	 * @param string $asset_name Asset file name to look for.
