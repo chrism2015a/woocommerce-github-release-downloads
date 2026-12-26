@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,10 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.2.3 =
+* Fixed download links returning HTTP 400 on hosts that block or rewrite admin-ajax.php requests without an `action` parameter. Signed download URLs now use the standard WordPress `action=wc_grd_download` parameter (previously a non-standard `key` parameter), and signature validation tolerates the router parameter.
+* Hardened download parameter handling (unslashing before validation, guarding missing parameters).
 
 = 1.2.2 =
 * Fixed downloads producing an empty/zero-byte file: the streamed GitHub response was read with wp_remote_retrieve_body(), which returns an empty string for streamed requests. The file is now buffered to a temporary file and echoed in chunks with a proper Content-Length.

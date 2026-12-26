@@ -131,15 +131,17 @@ class WC_GRD_Frontend {
 	 * Handle the signed download request and stream the file.
 	 */
 	public function handle_download() {
-		$valid = $this->github->validate_download_request( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- requests are HMAC-signed and time-limited.
+		$valid = $this->github->validate_download_request( wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
 
 		if ( is_wp_error( $valid ) ) {
 			wp_die( esc_html( $valid->get_error_message() ), '', array( 'response' => 403 ) );
 		}
 
-		$repo   = sanitize_text_field( wp_unslash( $_GET['r'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
-		$asset  = sanitize_text_field( rawurldecode( wp_unslash( $_GET['a'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		$repo  = sanitize_text_field( isset( $_GET['r'] ) ? wp_unslash( $_GET['r'] ) : '' );
+		$asset = sanitize_text_field( rawurldecode( wp_unslash( isset( $_GET['a'] ) ? $_GET['a'] : '' ) ) );
 		$parsed = $this->github->parse_repo( $repo );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 		if ( is_wp_error( $parsed ) ) {
 			wp_die( esc_html__( 'Invalid download link.', 'wc-github-releases' ), '', array( 'response' => 400 ) );

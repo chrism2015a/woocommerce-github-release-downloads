@@ -335,11 +335,11 @@ class WC_GRD_Github {
 		$expiry = time() + self::DOWNLOAD_LIFETIME;
 
 		$args = array(
-			'key'  => 'wc_grd_download',
-			'o'    => absint( $order_id ),
-			'r'    => $owner . '/' . $name,
-			'a'    => rawurlencode( $asset_name ),
-			'e'    => $expiry,
+			'action' => 'wc_grd_download',
+			'o'      => absint( $order_id ),
+			'r'      => $owner . '/' . $name,
+			'a'      => rawurlencode( $asset_name ),
+			'e'      => $expiry,
 		);
 
 		$args['s'] = $this->sign( $args );
@@ -370,7 +370,21 @@ class WC_GRD_Github {
 	 * @return true|WP_Error
 	 */
 	public function validate_download_request( $args ) {
-		if ( empty( $args['s'] ) || ! hash_equals( $this->sign( $args ), (string) $args['s'] ) ) {
+		if ( ! is_array( $args ) ) {
+			return new WP_Error( 'wc_grd_bad_signature', __( 'Invalid download link.', 'wc-github-releases' ) );
+		}
+
+		// Only the parameters listed here are part of the signature.
+		// "action" is the WordPress AJAX router parameter and is included
+		// in the signed URL, so accept it when present.
+		$signed = array();
+		foreach ( array( 'action', 'key', 'o', 'r', 'a', 'e' ) as $param ) {
+			if ( isset( $args[ $param ] ) ) {
+				$signed[ $param ] = $args[ $param ];
+			}
+		}
+
+		if ( empty( $signed['s'] ) || ! hash_equals( $this->sign( $signed ), (string) $signed['s'] ) ) {
 			return new WP_Error( 'wc_grd_bad_signature', __( 'Invalid download link.', 'wc-github-releases' ) );
 		}
 
