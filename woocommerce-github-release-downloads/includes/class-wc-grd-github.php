@@ -342,9 +342,62 @@ class WC_GRD_Github {
 			'e'      => $expiry,
 		);
 
-		$args['s'] = $this->sign( $args );
+		// Sign the canonical parameter string (same order/format the
+		// verifier rebuilds) rather than relying on add_query_arg, which
+		// can re-encode values differently on some hosts.
+		$signature = $this->sign( $args );
 
-		return add_query_arg( $args, admin_url( 'admin-ajax.php' ) );
+		$pairs = array();
+		foreach ( $args as $key => $value ) {
+			$pairs[] = $key . '=' . rawurlencode( (string) $value );
+		}
+		$pairs[] = 's=' . $signature;
+
+		return admin_url( 'admin-ajax.php' ) . '?' . implode( '&', $pairs );
+	}
+
+	/**
+	 * Verify a signature against the raw query string, for hosts that
+	 * normalise/re-encode query parameters before PHP sees them.
+	 *
+	 * @param string $query_string Raw QUERY_STRING from the server.
+	 * @return bool
+	 */
+	private function verify_raw_signature( $query_string ) {
+		$query_string = (string) $query_string;
+
+		if ( '' === $query_string || false === strpos( $query_string, 's=' ) ) {
+			return false;
+		}
+
+		$pairs = explode( '&', $query_string );
+		$base  = array();
+		$sig   = '';
+
+		foreach ( $pairs as $pair ) {
+			if ( '' === $pair ) {
+				continue;
+			}
+			$parts = explode( '=', $pair, 2 );
+			$key   = rawurldecode( $parts[0] );
+			$value = isset( $parts[1] ) ? rawurldecode( $parts[1] ) : '';
+
+			if ( 's' === $key ) {
+				$sig = $value;
+				continue;
+			}
+
+			// Only parameters that are part of the signed set.
+			if ( in_array( $key, array( 'action', 'key', 'o', 'r', 'a', 'e' ), true ) ) {
+				$base[ $key ] = $value;
+			}
+		}
+
+		if ( '' === $sig || empty( $base ) ) {
+			return false;
+		}
+
+		return hash_equals( $this->sign( $base ), $sig );
 	}
 
 	/**
@@ -384,8 +437,16 @@ class WC_GRD_Github {
 			}
 		}
 
-		if ( empty( $signed['s'] ) || ! hash_equals( $this->sign( $signed ), (string) $signed['s'] ) ) {
-			return new WP_Error( 'wc_grd_bad_signature', __( 'Invalid download link.', 'wc-github-releases' ) );
+		if ( ! empty( $signed['s'] ) && hash_equals( $this->sign( $signed ), (string) $signed['s'] ) ) {
+			// Signature verified.
+		} else {
+			// Fallback: some hosts (security modules, CDNs) re-encode or
+			// normalise query parameters (e.g. %2F <-> /), which changes the
+			// string being signed. Retry using the raw query string exactly
+			// as received, which is immune to that re-encoding.
+			if ( ! $this->verify_raw_signature( isset( $_SERVER['QUERY_STRING'] ) ? wp_unslash( $_SERVER['QUERY_STRING'] ) : '' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+				return new WP_Error( 'wc_grd_bad_signature', __( 'Invalid download link.', 'wc-github-releases' ) );
+			}
 		}
 
 		if ( empty( $args['e'] ) || time() > (int) $args['e'] ) {
