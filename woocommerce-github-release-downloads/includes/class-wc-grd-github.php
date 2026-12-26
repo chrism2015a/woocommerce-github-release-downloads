@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 class WC_GRD_Github {
 
 	const CACHE_OPTION      = 'wc_grd_release_cache';
-	const CACHE_LIFETIME    = DAY_IN_SECONDS; // Re-check GitHub at most once per day.
-	const DOWNLOAD_LIFETIME = HOUR_IN_SECONDS; // Signed download links expire after 1 hour.
+	const CACHE_LIFETIME    = DAY_IN_SECONDS;  // Re-check GitHub at most once per day.
+	const DOWNLOAD_LIFETIME = WEEK_IN_SECONDS; // Signed download links expire after 7 days.
 
 	/**
 	 * The personal access token used for private repos.

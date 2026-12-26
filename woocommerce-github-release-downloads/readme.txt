@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.2.3
+Stable tag: 1.2.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,10 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.2.4 =
+* Download links now expire after 7 days instead of 1 hour, so links copied into emails remain usable for a week.
+* The order page shows "Link valid until <date>" under each download button.
 
 = 1.2.3 =
 * Fixed download links returning HTTP 400 on hosts that block or rewrite admin-ajax.php requests without an `action` parameter. Signed download URLs now use the standard WordPress `action=wc_grd_download` parameter (previously a non-standard `key` parameter), and signature validation tolerates the router parameter.

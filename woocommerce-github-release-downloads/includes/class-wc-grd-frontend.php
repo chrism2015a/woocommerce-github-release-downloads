@@ -82,10 +82,15 @@ class WC_GRD_Frontend {
 				continue;
 			}
 
+			$valid_until = date_i18n( get_option( 'date_format' ), time() + WC_GRD_Github::DOWNLOAD_LIFETIME );
+
 			$html .= '<p class="wc-grd-order-download">' .
 				'<a href="' . esc_url( $url ) . '" class="button wc-grd-download-button" download>' .
 				esc_html__( 'Download', 'wc-github-releases' ) . ' &mdash; ' . esc_html( $config['name'] ) .
 				'</a> <span class="wc-grd-asset-name">(' . esc_html( $config['asset'] ) . ')</span>' .
+				'<br /><small class="wc-grd-link-expiry">' .
+				esc_html__( 'Link valid until', 'wc-github-releases' ) . ' ' . esc_html( $valid_until ) .
+				'</small>' .
 				'</p>';
 		}
 
