@@ -210,7 +210,7 @@ class WC_GRD_Github {
 	 * @param bool   $force_bypass_cache Skip the cache.
 	 * @return array|WP_Error Release with a non-empty assets array.
 	 */
-	private function find_release_with_assets( $repo, $force_bypass_cache = false ) {
+	public function find_release_with_assets( $repo, $force_bypass_cache = false ) {
 		$releases = $this->get_releases( $repo, $force_bypass_cache );
 		if ( is_wp_error( $releases ) ) {
 			return $releases;
@@ -263,8 +263,9 @@ class WC_GRD_Github {
 			foreach ( (array) ( isset( $item['assets'] ) ? $item['assets'] : array() ) as $asset ) {
 				if ( ! empty( $asset['name'] ) ) {
 					$assets[] = array(
-						'name'    => $asset['name'],
-						'size'    => isset( $asset['size'] ) ? (int) $asset['size'] : 0,
+						'id'     => isset( $asset['id'] ) ? (int) $asset['id'] : 0,
+						'name'   => $asset['name'],
+						'size'   => isset( $asset['size'] ) ? (int) $asset['size'] : 0,
 						'browser_download_url' => isset( $asset['browser_download_url'] ) ? $asset['browser_download_url'] : '',
 					);
 				}
@@ -404,36 +405,60 @@ class WC_GRD_Github {
 
 		$url = "https://api.github.com/repos/{$owner}/{$name}/releases/assets/{$asset_id}";
 
+		// Stream to a temp file instead of buffering the whole body in
+		// memory: wp_remote_retrieve_body() returns an empty string for
+		// streamed responses, which produced empty downloads.
+		$tmp = tmpfile(); // phpcs:ignore WordPress.WP.AlternativeFunctions -- temp stream, closed below.
+		if ( ! $tmp ) {
+			return new WP_Error( 'wc_grd_stream_failed', __( 'The file could not be retrieved from GitHub. Please try again.', 'wc-github-releases' ) );
+		}
+
+		$tmp_path = stream_get_meta_data( $tmp )['uri'];
+
 		$response = wp_remote_get(
 			$url,
 			array(
-				'headers' => array(
+				'headers'  => array(
 					'Authorization' => 'Bearer ' . $token,
 					'Accept'        => 'application/octet-stream',
 					'User-Agent'    => 'WooCommerce-GitHub-Releases/' . WC_GRD_VERSION,
 				),
-				'timeout'   => 60,
-				'filename'  => $filename,
-				'stream'    => true,
+				'timeout'  => 120,
+				'filename' => $tmp_path,
+				'stream'   => true,
+				'blocking' => true,
 			)
 		);
 
 		if ( is_wp_error( $response ) ) {
+			fclose( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			return $response;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		if ( $code < 200 || $code >= 300 ) {
+			fclose( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			return new WP_Error( 'wc_grd_stream_failed', __( 'The file could not be retrieved from GitHub. Please try again.', 'wc-github-releases' ) );
 		}
+
+		$size = filesize( $tmp_path );
 
 		header( 'Content-Type: application/octet-stream', true, 200 );
 		header( 'Content-Disposition: attachment; filename="' . rawurlencode( $filename ) . '"' );
 		header( 'X-Content-Type-Options: nosniff' );
+		if ( $size ) {
+			header( 'Content-Length: ' . $size );
+		}
+		header( 'Cache-Control: private, max-age=0, must-revalidate' );
 
-		$body = wp_remote_retrieve_body( $response );
-		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- binary file stream.
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- binary file stream.
+		while ( ! feof( $tmp ) && false !== ( $chunk = fread( $tmp, 8192 ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+			echo $chunk;
+			flush();
+		}
+		// phpcs:enable
 
+		fclose( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
 	}
 }

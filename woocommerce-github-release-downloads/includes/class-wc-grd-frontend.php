@@ -83,8 +83,8 @@ class WC_GRD_Frontend {
 			}
 
 			$html .= '<p class="wc-grd-order-download">' .
-				'<a href="' . esc_url( $url ) . '" class="button wc-grd-download-button">' .
-				esc_html__( 'Download', 'wc-github-releases' ) . ' ' . esc_html( $config['name'] ) .
+				'<a href="' . esc_url( $url ) . '" class="button wc-grd-download-button" download>' .
+				esc_html__( 'Download', 'wc-github-releases' ) . ' &mdash; ' . esc_html( $config['name'] ) .
 				'</a> <span class="wc-grd-asset-name">(' . esc_html( $config['asset'] ) . ')</span>' .
 				'</p>';
 		}
@@ -146,7 +146,9 @@ class WC_GRD_Frontend {
 		}
 
 		// Resolve the concrete asset (id) from the live release data.
-		$release = $this->github->get_latest_release( $repo, true );
+		// Uses the release-walking helper so repositories whose newest
+		// releases have no attached files still resolve correctly.
+		$release = $this->github->find_release_with_assets( $repo, true );
 		if ( is_wp_error( $release ) ) {
 			wp_die( esc_html( $release->get_error_message() ), '', array( 'response' => 404 ) );
 		}
