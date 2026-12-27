@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,9 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.3.2 =
+* Fixed "No release in this repository has any uploaded files yet" on GitLab when the file was attached to the release via the release form's upload field. Files uploaded that way appear in the release's `sources` list rather than as linked evidence assets; the plugin now falls back to `sources` (format "other") when a release has no linked assets.
 
 = 1.3.1 =
 * Fixed self-hosted GitLab repository URLs not being saved from the block editor: the product meta keys are now registered with `show_in_rest`, so the sidebar panel's REST-based saves are stored instead of silently dropped.

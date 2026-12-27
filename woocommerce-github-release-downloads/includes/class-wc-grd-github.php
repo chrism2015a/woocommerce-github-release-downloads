@@ -346,10 +346,10 @@ class WC_GRD_Github {
 			}
 
 			$assets = array();
+			$tag_ref = rawurlencode( $tag );
 
-			// Assets live in the release's evidence; fetch it per release.
-			$tag_ref    = rawurlencode( $tag );
-			$evidence   = $this->gitlab_api_get( "/api/v4/projects/{$project_ref}/releases/{$tag_ref}/assets/links" );
+			// 1) Explicitly linked release assets (Releases → Assets → Link to).
+			$evidence = $this->gitlab_api_get( "/api/v4/projects/{$project_ref}/releases/{$tag_ref}/assets/links" );
 
 			if ( ! is_wp_error( $evidence ) ) {
 				foreach ( (array) $evidence as $link ) {
@@ -372,6 +372,35 @@ class WC_GRD_Github {
 						'id'                   => isset( $link['id'] ) ? (int) $link['id'] : 0,
 						'name'                 => $name,
 						'size'                 => isset( $link['size'] ) ? (int) $link['size'] : 0,
+						'browser_download_url' => $url,
+						'provider'             => 'gitlab',
+					);
+				}
+			}
+
+			// 2) Fallback: files attached directly to the release (the
+			// "release file" upload field). Older GitLab versions and the
+			// UI's release form put these in sources[] rather than links.
+			if ( empty( $assets ) && ! empty( $release['sources'] ) && is_array( $release['sources'] ) ) {
+				foreach ( $release['sources'] as $source ) {
+					if ( empty( $source['format'] ) || 'other' !== $source['format'] ) {
+						continue;
+					}
+
+					$url = isset( $source['url'] ) ? $source['url'] : '';
+					if ( empty( $url ) ) {
+						continue;
+					}
+
+					$name = basename( wp_parse_url( $url, PHP_URL_PATH ) );
+					if ( '' === $name ) {
+						continue;
+					}
+
+					$assets[] = array(
+						'id'                   => 0,
+						'name'                 => $name,
+						'size'                 => 0,
 						'browser_download_url' => $url,
 						'provider'             => 'gitlab',
 					);
