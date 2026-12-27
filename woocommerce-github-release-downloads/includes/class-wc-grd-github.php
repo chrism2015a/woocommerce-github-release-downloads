@@ -318,7 +318,13 @@ class WC_GRD_Github {
 	 * @param bool   $force_bypass_cache Skip the cache.
 	 * @return array|WP_Error List of {tag_name, assets[]} arrays.
 	 */
-	public function get_gitlab_releases( $path, $force_bypass_cache = false ) {
+	public function get_gitlab_releases( $repo, $force_bypass_cache = false ) {
+		$detected = $this->detect_provider( $repo );
+		if ( is_wp_error( $detected ) || 'gitlab' !== $detected[0] ) {
+			return is_wp_error( $detected ) ? $detected : new WP_Error( 'wc_grd_invalid_repo', __( 'Invalid GitLab repository URL.', 'wc-github-releases' ) );
+		}
+
+		$path      = $detected[1] . '/' . $detected[2];
 		$cache_key = 'gitlab_releases_' . strtolower( $path );
 		$cache     = get_option( self::CACHE_OPTION, array() );
 
@@ -346,43 +352,40 @@ class WC_GRD_Github {
 			}
 
 			$assets = array();
-			$tag_ref = rawurlencode( $tag );
 
-			// 1) Explicitly linked release assets (Releases → Assets → Link to).
-			$evidence = $this->gitlab_api_get( "/api/v4/projects/{$project_ref}/releases/{$tag_ref}/assets/links" );
+			// 1) Assets embedded in the release payload (GitLab >= 17 exposes
+			// "assets" with "links" and "sources"). Uploaded files appear in
+			// "links" with a direct_asset_url; older servers put them in
+			// "sources" under the "other" format.
+			$asset_block = isset( $release['assets'] ) && is_array( $release['assets'] ) ? $release['assets'] : array();
 
-			if ( ! is_wp_error( $evidence ) ) {
-				foreach ( (array) $evidence as $link ) {
-					$url = '';
-					if ( ! empty( $link['direct_asset_url'] ) ) {
-						$url = $link['direct_asset_url'];
-					} elseif ( ! empty( $link['url'] ) ) {
-						$url = $link['url'];
-					}
-					if ( empty( $url ) ) {
-						continue;
-					}
-
-					$name = isset( $link['name'] ) ? $link['name'] : basename( wp_parse_url( $url, PHP_URL_PATH ) );
-					if ( '' === $name ) {
-						continue;
-					}
-
-					$assets[] = array(
-						'id'                   => isset( $link['id'] ) ? (int) $link['id'] : 0,
-						'name'                 => $name,
-						'size'                 => isset( $link['size'] ) ? (int) $link['size'] : 0,
-						'browser_download_url' => $url,
-						'provider'             => 'gitlab',
-					);
+			foreach ( isset( $asset_block['links'] ) && is_array( $asset_block['links'] ) ? $asset_block['links'] : array() as $link ) {
+				$url = '';
+				if ( ! empty( $link['direct_asset_url'] ) ) {
+					$url = $link['direct_asset_url'];
+				} elseif ( ! empty( $link['url'] ) ) {
+					$url = $link['url'];
 				}
+				if ( empty( $url ) ) {
+					continue;
+				}
+
+				$name = isset( $link['name'] ) ? $link['name'] : basename( wp_parse_url( $url, PHP_URL_PATH ) );
+				if ( '' === $name ) {
+					continue;
+				}
+
+				$assets[] = array(
+					'id'                   => isset( $link['id'] ) ? (int) $link['id'] : 0,
+					'name'                 => $name,
+					'size'                 => isset( $link['size'] ) ? (int) $link['size'] : 0,
+					'browser_download_url' => $url,
+					'provider'             => 'gitlab',
+				);
 			}
 
-			// 2) Fallback: files attached directly to the release (the
-			// "release file" upload field). Older GitLab versions and the
-			// UI's release form put these in sources[] rather than links.
-			if ( empty( $assets ) && ! empty( $release['sources'] ) && is_array( $release['sources'] ) ) {
-				foreach ( $release['sources'] as $source ) {
+			if ( empty( $assets ) ) {
+				foreach ( isset( $asset_block['sources'] ) && is_array( $asset_block['sources'] ) ? $asset_block['sources'] : array() as $source ) {
 					if ( empty( $source['format'] ) || 'other' !== $source['format'] ) {
 						continue;
 					}
@@ -407,6 +410,51 @@ class WC_GRD_Github {
 				}
 			}
 
+			// 2) Uploads referenced from the release description as
+			// [label](/uploads/<hash>/<filename>) markdown - files dragged
+			// into the release notes. /uploads/... URLs require a browser
+			// session, so they are streamed through the authenticated API
+			// route /api/v4/projects/{id}/uploads/{upload_id} instead.
+			if ( empty( $assets ) ) {
+				$description = isset( $release['description'] ) ? (string) $release['description'] : '';
+
+				if ( preg_match_all( '#\\(/uploads/([a-f0-9]+/[A-Za-z0-9._%-]+)\\)#', $description, $matches ) ) {
+					$uploads = $this->gitlab_api_get( "/api/v4/projects/{$project_ref}/uploads?per_page=100" );
+
+					if ( ! is_wp_error( $uploads ) ) {
+						$seen = array();
+
+						foreach ( (array) $matches[1] as $upload_path ) {
+							$fname = basename( rawurldecode( $upload_path ) );
+
+							foreach ( (array) $uploads as $upload ) {
+								$uid = isset( $upload['id'] ) ? (int) $upload['id'] : 0;
+
+								if ( $uid <= 0 || isset( $seen[ $uid ] ) ) {
+									continue;
+								}
+
+								// Match by filename; the uploads list does not
+								// reliably include the full_path hash.
+								if ( 0 !== strcasecmp( isset( $upload['filename'] ) ? $upload['filename'] : '', $fname ) ) {
+									continue;
+								}
+
+								$seen[ $uid ] = true;
+
+								$assets[] = array(
+									'id'                   => $uid,
+									'name'                 => $fname,
+									'size'                 => isset( $upload['size'] ) ? (int) $upload['size'] : 0,
+									'browser_download_url' => '',
+									'provider'             => 'gitlab',
+									'is_upload'            => true,
+								);
+							}
+						}
+					}
+				}
+			}
 			$releases[] = array(
 				'tag_name' => $tag,
 				'assets'   => $assets,
@@ -505,7 +553,7 @@ class WC_GRD_Github {
 		}
 
 		if ( 'gitlab' === $detected[0] ) {
-			return $this->get_gitlab_releases( $detected[1] . '/' . $detected[2], $force_bypass_cache );
+			return $this->get_gitlab_releases( $repo, $force_bypass_cache );
 		}
 
 		$repo = $detected[1] . '/' . $detected[2];
@@ -747,6 +795,30 @@ class WC_GRD_Github {
 			array( 'Authorization' => 'Bearer ' . $this->get_token() ),
 			$filename,
 			__( 'The file could not be retrieved from GitHub. Please try again.', 'wc-github-releases' )
+		);
+	}
+
+	/**
+	 * Stream a GitLab upload (a file attached to a release via the release
+	 * notes) to the browser through the authenticated API route.
+	 *
+	 * @param string $path     GitLab project path, e.g. "group/project".
+	 * @param int    $upload_id Upload ID.
+	 * @param string $filename File name to send.
+	 * @return true|WP_Error
+	 */
+	public function stream_gitlab_upload( $path, $upload_id, $filename ) {
+		if ( empty( $upload_id ) ) {
+			return new WP_Error( 'wc_grd_no_upload', __( 'The upload could not be found.', 'wc-github-releases' ) );
+		}
+
+		$project_ref = $this->gitlab_project_ref( $path );
+
+		return $this->stream_from_url(
+			rtrim( $this->get_gitlab_url(), '/' ) . "/api/v4/projects/{$project_ref}/uploads/{$upload_id}",
+			array( 'PRIVATE-TOKEN' => $this->get_gitlab_token() ),
+			$filename,
+			__( 'The file could not be retrieved from the GitLab server. Please try again.', 'wc-github-releases' )
 		);
 	}
 

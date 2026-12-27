@@ -193,15 +193,24 @@ class WC_GRD_Frontend {
 		}
 
 		if ( 'gitlab' === $provider ) {
-			$link_url = isset( $found['browser_download_url'] ) ? $found['browser_download_url'] : '';
-			if ( empty( $link_url ) && empty( $found['id'] ) ) {
-				wp_die(
-					esc_html__( 'This file is no longer available in the latest release. Please contact support.', 'wc-github-releases' ),
-					'',
-					array( 'response' => 404 )
-				);
+			if ( ! empty( $found['is_upload'] ) ) {
+				// Uploads referenced from the release notes are streamed
+				// through the authenticated API route, since the public
+				// /uploads/... URL requires a browser session.
+				$detected = $this->github->detect_provider( $repo );
+				$path     = is_wp_error( $detected ) ? '' : $detected[1] . '/' . $detected[2];
+				$result   = $this->github->stream_gitlab_upload( $path, (int) $found['id'], $asset );
+			} else {
+				$link_url = isset( $found['browser_download_url'] ) ? $found['browser_download_url'] : '';
+				if ( empty( $link_url ) ) {
+					wp_die(
+						esc_html__( 'This file is no longer available in the latest release. Please contact support.', 'wc-github-releases' ),
+						'',
+						array( 'response' => 404 )
+					);
+				}
+				$result = $this->github->stream_gitlab_asset( $link_url, $asset );
 			}
-			$result = $this->github->stream_gitlab_asset( $link_url, $asset );
 		} else {
 			if ( empty( $found['id'] ) ) {
 				wp_die(
