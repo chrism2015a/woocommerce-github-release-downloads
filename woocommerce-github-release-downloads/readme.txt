@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,10 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.3.1 =
+* Fixed self-hosted GitLab repository URLs not being saved from the block editor: the product meta keys are now registered with `show_in_rest`, so the sidebar panel's REST-based saves are stored instead of silently dropped.
+* GitLab repositories are now stored as the full project URL (including the instance host), which is required to build API calls and verify asset URLs at download time.
 
 = 1.3.0 =
 * New: self-hosted GitLab support. Products can use a full GitLab project URL (e.g. `https://git.example.com/group/project`); configure the instance URL and a `read_api` token under WooCommerce → GitHub Releases. Release assets are fetched via the GitLab releases/evidence API and streamed through the same signed, expiring download links.

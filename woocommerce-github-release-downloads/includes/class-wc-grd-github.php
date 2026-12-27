@@ -134,14 +134,35 @@ class WC_GRD_Github {
 	/**
 	 * Sanitise a stored repository value to its canonical form.
 	 *
+	 * GitHub is stored as "owner/repo"; self-hosted GitLab is stored as the
+	 * full project URL (host + path) because the instance host is needed to
+	 * build API calls and verify asset URLs at download time.
+	 *
 	 * @param string $repo Repo slug or URL.
-	 * @return string|WP_Error Canonical "owner/repo" or GitLab project path.
+	 * @return string|WP_Error Canonical repo value.
 	 */
 	public function canonicalize_repo( $repo ) {
 		$detected = $this->detect_provider( $repo );
 
 		if ( is_wp_error( $detected ) ) {
 			return $detected;
+		}
+
+		if ( 'gitlab' === $detected[0] ) {
+			// detect_provider() dropped the scheme/host; rebuild the URL.
+			$input = trim( (string) $repo );
+			$parts = wp_parse_url( $input );
+			$scheme = ! empty( $parts['scheme'] ) ? $parts['scheme'] : 'https';
+			$host   = isset( $parts['host'] ) ? $parts['host'] : '';
+
+			if ( '' === $host ) {
+				return new WP_Error(
+					'wc_grd_invalid_repo',
+					__( 'Invalid GitLab repository URL. Use the full project URL, e.g. https://git.example.com/group/project.', 'wc-github-releases' )
+				);
+			}
+
+			return $scheme . '://' . $host . '/' . $detected[1] . '/' . $detected[2];
 		}
 
 		return $detected[1] . '/' . $detected[2];

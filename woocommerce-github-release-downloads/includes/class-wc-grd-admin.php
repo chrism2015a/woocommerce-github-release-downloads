@@ -196,19 +196,21 @@ class WC_GRD_Admin {
 	}
 
 	/**
-	 * Register the product data panel as a fallback in case theme or
-	 * block-editor hooks interfere with the classic panel rendering.
+	 * Register the product meta keys so the block editor (which saves via
+	 * the REST API) neither strips nor rejects them. show_in_rest must be
+	 * true, otherwise the sidebar panel's saveEntityRecord() calls silently
+	 * drop these fields and nothing is stored.
 	 */
 	public function register_product_panel_fallback() {
 		if ( function_exists( 'register_post_meta' ) ) {
-			// Ensure the meta keys exist so the block editor doesn't strip them.
 			register_post_meta(
 				'product',
 				WC_GRD_PRODUCT_KEY,
 				array(
 					'single'            => true,
 					'type'              => 'string',
-					'show_in_rest'      => false,
+					'show_in_rest'      => true,
+					'sanitize_callback' => 'sanitize_text_field',
 					'auth_callback'     => function () {
 						return current_user_can( 'edit_posts' );
 					},
@@ -220,7 +222,8 @@ class WC_GRD_Admin {
 				array(
 					'single'            => true,
 					'type'              => 'string',
-					'show_in_rest'      => false,
+					'show_in_rest'      => true,
+					'sanitize_callback' => 'sanitize_text_field',
 					'auth_callback'     => function () {
 						return current_user_can( 'edit_posts' );
 					},
