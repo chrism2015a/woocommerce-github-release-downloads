@@ -143,12 +143,28 @@ class WC_GRD_Frontend {
 			wp_die( esc_html( $valid->get_error_message() ), '', array( 'response' => 403 ) );
 		}
 
-		$repo  = sanitize_text_field( isset( $_GET['r'] ) ? wp_unslash( $_GET['r'] ) : '' );
-		$asset = sanitize_text_field( rawurldecode( wp_unslash( isset( $_GET['a'] ) ? $_GET['a'] : '' ) ) );
-		$parsed = $this->github->parse_repo( $repo );
+		$repo     = sanitize_text_field( isset( $_GET['r'] ) ? wp_unslash( $_GET['r'] ) : '' );
+		$asset    = sanitize_text_field( rawurldecode( wp_unslash( isset( $_GET['a'] ) ? $_GET['a'] : '' ) ) );
+		$provider = sanitize_key( isset( $_GET['p'] ) ? wp_unslash( $_GET['p'] ) : '' );
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
+		// Links signed before provider support existed have no "p" param;
+		// fall back to auto-detection from the repo value.
+		if ( ! in_array( $provider, array( 'github', 'gitlab' ), true ) ) {
+			$detected  = $this->github->detect_provider( $repo );
+			$provider  = is_wp_error( $detected ) ? 'github' : $detected[0];
+		}
+
+		$parsed = $this->github->parse_repo( $repo );
 		if ( is_wp_error( $parsed ) ) {
+			// parse_repo() only accepts GitHub; for GitLab use detection.
+			if ( 'gitlab' === $provider ) {
+				$detected = $this->github->detect_provider( $repo );
+				$parsed   = is_wp_error( $detected ) ? null : array( $detected[1], $detected[2] );
+			}
+		}
+
+		if ( ! $parsed ) {
 			wp_die( esc_html__( 'Invalid download link.', 'wc-github-releases' ), '', array( 'response' => 400 ) );
 		}
 
@@ -168,7 +184,7 @@ class WC_GRD_Frontend {
 			}
 		}
 
-		if ( ! $found || empty( $found['id'] ) ) {
+		if ( ! $found ) {
 			wp_die(
 				esc_html__( 'This file is no longer available in the latest release. Please contact support.', 'wc-github-releases' ),
 				'',
@@ -176,9 +192,26 @@ class WC_GRD_Frontend {
 			);
 		}
 
-		// Allow re-download: keep the link valid within its window by
-		// regenerating it is the customer's job; here we just serve.
-		$result = $this->github->stream_asset( $parsed[0], $parsed[1], (int) $found['id'], $asset );
+		if ( 'gitlab' === $provider ) {
+			$link_url = isset( $found['browser_download_url'] ) ? $found['browser_download_url'] : '';
+			if ( empty( $link_url ) && empty( $found['id'] ) ) {
+				wp_die(
+					esc_html__( 'This file is no longer available in the latest release. Please contact support.', 'wc-github-releases' ),
+					'',
+					array( 'response' => 404 )
+				);
+			}
+			$result = $this->github->stream_gitlab_asset( $link_url, $asset );
+		} else {
+			if ( empty( $found['id'] ) ) {
+				wp_die(
+					esc_html__( 'This file is no longer available in the latest release. Please contact support.', 'wc-github-releases' ),
+					'',
+					array( 'response' => 404 )
+				);
+			}
+			$result = $this->github->stream_asset( $parsed[0], $parsed[1], (int) $found['id'], $asset );
+		}
 
 		if ( is_wp_error( $result ) ) {
 			wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 502 ) );

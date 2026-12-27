@@ -4,32 +4,33 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.2.5
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Sell software on WooCommerce and deliver files from private GitHub releases with secure, expiring download links.
+Sell software on WooCommerce and deliver files from private GitHub or self-hosted GitLab releases with secure, expiring download links.
 
 == Description ==
 
-WooCommerce GitHub Release Downloads lets you attach a private GitHub repository to any WooCommerce product. When a customer buys the product, they receive a secure download link for the release asset you choose — the token never leaves your server, and every link is HMAC-signed and expires after one hour.
+WooCommerce GitHub Release Downloads lets you attach a private GitHub repository — or a project on your self-hosted GitLab server — to any WooCommerce product. When a customer buys the product, they receive a secure download link for the release asset you choose — the token never leaves your server, and every link is HMAC-signed and expires after seven days.
 
 = Features =
 
-* Attach any GitHub repository (public or private) to a product via a dedicated "GitHub Releases" tab.
+* Attach any GitHub repository (public or private) to a product via a dedicated "GitHub Releases" tab or the block editor sidebar panel.
+* Self-hosted GitLab supported: paste the full project URL (e.g. `https://git.example.com/group/project`) and configure your instance URL and token.
 * Pick which release asset customers receive (e.g. `my-app.zip`).
-* When you publish a newer GitHub release containing the same asset name, customers automatically get the new file — no store changes needed.
-* Download links are shown on the order view page, order details page, and in WooCommerce order emails.
-* Signed, expiring (1 hour) download URLs served through your site — the GitHub token is never exposed to customers.
-* Daily release cache so GitHub API rate limits are not an issue.
-* "Refresh asset list" button to pull the latest assets without leaving the product screen.
+* When you publish a newer release containing the same asset name, customers automatically get the new file — no store changes needed.
+* Download links are shown on the order view page, order details page, and in WooCommerce order emails, with the expiry date displayed.
+* Signed, expiring download URLs served through your site — the API token is never exposed to customers.
+* Daily release cache so API rate limits are not an issue.
+* "Load assets" button to pull the latest assets without leaving the product screen.
 
 = Setup =
 
 1. Create a GitHub Personal Access Token with access to the private repository (classic token with `repo` scope, or a fine-grained token with "Contents: Read-only").
-2. In WordPress admin go to WooCommerce → GitHub Releases (or Plugins → GitHub Release Downloads → Settings) and paste the token.
-3. Edit a product → GitHub Releases tab → enter `owner/repository` and pick the asset.
-4. Publish a GitHub release with that asset attached. Done!
+2. In WordPress admin go to WooCommerce → GitHub Releases (or Plugins → GitHub Release Downloads → Settings) and paste the token. For self-hosted GitLab, also set the instance URL and a token with `read_api` scope.
+3. Edit a product → GitHub Releases tab → enter `owner/repository` (GitHub) or the full project URL (GitLab) and pick the asset.
+4. Publish a release with that asset attached. Done!
 
 == Installation ==
 
@@ -38,6 +39,11 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.3.0 =
+* New: self-hosted GitLab support. Products can use a full GitLab project URL (e.g. `https://git.example.com/group/project`); configure the instance URL and a `read_api` token under WooCommerce → GitHub Releases. Release assets are fetched via the GitLab releases/evidence API and streamed through the same signed, expiring download links.
+* Download URLs now carry a signed `p` (provider) parameter; links without it fall back to automatic provider detection, so existing GitHub links keep working.
+* Streaming code refactored into a shared helper; GitLab asset URLs are restricted to the configured instance so the token is never sent elsewhere.
 
 = 1.2.5 =
 * Fixed "Invalid download link" (403) on hosts that normalise or re-encode query parameters (e.g. converting %2F to /) before PHP receives them, which changed the string being signature-verified. Download URLs are now built with explicit encoding, and verification falls back to checking the raw query string exactly as received.

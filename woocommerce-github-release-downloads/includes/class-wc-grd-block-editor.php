@@ -56,8 +56,8 @@ class WC_GRD_Block_Editor {
 				'assetsUrl'    => rest_url( 'wc-grd/v1/assets' ),
 				'nonce'        => wp_create_nonce( 'wp_rest' ),
 				'i18n'         => array(
-					'title'       => __( 'GitHub Releases', 'wc-github-releases' ),
-					'repoLabel'   => __( 'Repository (owner/repository)', 'wc-github-releases' ),
+					'title'       => __( 'Release Downloads', 'wc-github-releases' ),
+					'repoLabel'   => __( 'Repository (owner/repo or GitLab project URL)', 'wc-github-releases' ),
 					'assetLabel'  => __( 'Release asset', 'wc-github-releases' ),
 					'loadAssets'  => __( 'Load assets', 'wc-github-releases' ),
 					'loading'     => __( 'Loading…', 'wc-github-releases' ),

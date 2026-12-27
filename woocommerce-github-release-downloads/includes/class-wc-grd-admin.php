@@ -75,6 +75,7 @@ class WC_GRD_Admin {
 				<input type="hidden" name="action" value="wc_grd_save_token" />
 				<?php wp_nonce_field( 'wc_grd_save_token', 'wc_grd_nonce' ); ?>
 
+				<h2 class="title"><?php esc_html_e( 'GitHub', 'wc-github-releases' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tbody>
 						<tr>
@@ -93,6 +94,38 @@ class WC_GRD_Admin {
 					</tbody>
 				</table>
 
+				<h2 class="title"><?php esc_html_e( 'Self-hosted GitLab (optional)', 'wc-github-releases' ); ?></h2>
+				<table class="form-table" role="presentation">
+					<tbody>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_gitlab_url"><?php esc_html_e( 'GitLab Instance URL', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="url" name="<?php echo esc_attr( WC_GRD_GITLAB_URL_OPTION ); ?>" id="wc_grd_gitlab_url"
+									value="<?php echo esc_attr( $this->github->get_gitlab_url() ); ?>"
+									class="regular-text" placeholder="https://git.example.com" />
+								<p class="description">
+									<?php esc_html_e( 'Base URL of your self-hosted GitLab server. Products can then use the full project URL, e.g. https://git.example.com/group/project.', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_gitlab_token"><?php esc_html_e( 'GitLab Personal Access Token', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="password" name="<?php echo esc_attr( WC_GRD_GITLAB_TOKEN_OPTION ); ?>" id="wc_grd_gitlab_token"
+									value="<?php echo esc_attr( $this->github->get_gitlab_token() ); ?>"
+									class="regular-text" autocomplete="new-password" />
+								<p class="description">
+									<?php esc_html_e( 'A token with "read_api" scope and access to the project. Stored on this site only and never sent to customers.', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+
 				<?php submit_button( __( 'Save Changes', 'wc-github-releases' ) ); ?>
 			</form>
 
@@ -100,10 +133,10 @@ class WC_GRD_Admin {
 
 			<h2><?php esc_html_e( 'How to use', 'wc-github-releases' ); ?></h2>
 			<ol style="list-style:decimal inside;max-width:600px;">
-				<li><?php esc_html_e( 'Paste a GitHub token above and save.', 'wc-github-releases' ); ?></li>
-				<li><?php esc_html_e( 'Edit a product and open the "GitHub Releases" tab in the product data panel.', 'wc-github-releases' ); ?></li>
-				<li><?php esc_html_e( 'Enter the repository as owner/repository and pick the release asset (e.g. my-app.zip).', 'wc-github-releases' ); ?></li>
-				<li><?php esc_html_e( 'Publish a GitHub release with that asset attached. Buyers then get a secure, expiring download link on their order page and in order emails.', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'Paste a GitHub token above (and a GitLab URL + token if you use self-hosted GitLab), then save.', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'Edit a product and open the "GitHub Releases" tab in the product data panel (or the plugin panel in the block editor sidebar).', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'For GitHub enter owner/repository; for self-hosted GitLab paste the full project URL. Pick the release asset (e.g. my-app.zip).', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'Publish a release with that asset attached. Buyers then get a secure, expiring download link on their order page and in order emails.', 'wc-github-releases' ); ?></li>
 			</ol>
 		</div>
 		<?php
@@ -121,6 +154,12 @@ class WC_GRD_Admin {
 
 		$token = isset( $_POST[ WC_GRD_TOKEN_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_TOKEN_OPTION ] ) ) : '';
 		update_option( WC_GRD_TOKEN_OPTION, $token );
+
+		$gitlab_token = isset( $_POST[ WC_GRD_GITLAB_TOKEN_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_GITLAB_TOKEN_OPTION ] ) ) : '';
+		update_option( WC_GRD_GITLAB_TOKEN_OPTION, $gitlab_token );
+
+		$gitlab_url = isset( $_POST[ WC_GRD_GITLAB_URL_OPTION ] ) ? esc_url_raw( trim( wp_unslash( $_POST[ WC_GRD_GITLAB_URL_OPTION ] ) ) ) : '';
+		update_option( WC_GRD_GITLAB_URL_OPTION, $gitlab_url );
 
 		wp_safe_redirect( admin_url( 'admin.php?page=wc-grd-settings&settings-updated=1' ) );
 		exit;
@@ -213,10 +252,10 @@ class WC_GRD_Admin {
 		<div id="wc_grd_product_data" class="panel woocommerce_options_panel">
 			<div class="options_group">
 				<p class="form-field">
-					<label for="wc_grd_repo"><?php esc_html_e( 'GitHub Repository', 'wc-github-releases' ); ?></label>
+					<label for="wc_grd_repo"><?php esc_html_e( 'Repository', 'wc-github-releases' ); ?></label>
 					<input type="text" name="<?php echo esc_attr( WC_GRD_PRODUCT_KEY ); ?>" id="wc_grd_repo"
-						value="<?php echo esc_attr( $repo ); ?>" placeholder="owner/repository" class="input-text wc_grd_repo_input" style="width:60%;" autocomplete="off" />
-					<span class="description"><?php esc_html_e( 'Private repository whose latest release should be offered with this product. Format: owner/repository (e.g. chrism2015a/bambuddy-live-print).', 'wc-github-releases' ); ?></span>
+						value="<?php echo esc_attr( $repo ); ?>" placeholder="owner/repository or full GitLab project URL" class="input-text wc_grd_repo_input" style="width:60%;" autocomplete="off" />
+					<span class="description"><?php esc_html_e( 'Private repository whose latest release should be offered with this product. GitHub: owner/repository (e.g. chrism2015a/bambuddy-live-print) or a github.com URL. Self-hosted GitLab: the full project URL (e.g. https://git.example.com/group/project).', 'wc-github-releases' ); ?></span>
 				</p>
 
 				<p class="form-field">
@@ -350,11 +389,11 @@ class WC_GRD_Admin {
 		$asset = isset( $_POST[ WC_GRD_ASSET_KEY ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_ASSET_KEY ] ) ) : '';
 
 		if ( ! empty( $repo ) ) {
-			$parsed = $this->github->parse_repo( $repo );
-			if ( is_wp_error( $parsed ) ) {
+			$canonical = $this->github->canonicalize_repo( $repo );
+			if ( is_wp_error( $canonical ) ) {
 				return; // Leave the previous value intact on bad input.
 			}
-			$repo = $parsed[0] . '/' . $parsed[1];
+			$repo = $canonical;
 		}
 
 		update_post_meta( $post_id, WC_GRD_PRODUCT_KEY, $repo );
