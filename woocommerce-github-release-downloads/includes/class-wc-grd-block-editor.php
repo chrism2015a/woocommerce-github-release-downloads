@@ -57,7 +57,7 @@ class WC_GRD_Block_Editor {
 				'nonce'        => wp_create_nonce( 'wp_rest' ),
 				'i18n'         => array(
 					'title'       => __( 'Release Downloads', 'wc-github-releases' ),
-					'repoLabel'   => __( 'Repository (owner/repo or GitLab project URL)', 'wc-github-releases' ),
+					'repoLabel'   => __( 'Repository (owner/repo, GitLab URL or s3://bucket/file)', 'wc-github-releases' ),
 					'assetLabel'  => __( 'Release asset', 'wc-github-releases' ),
 					'loadAssets'  => __( 'Load assets', 'wc-github-releases' ),
 					'loading'     => __( 'Loading…', 'wc-github-releases' ),
@@ -100,7 +100,29 @@ class WC_GRD_Block_Editor {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function rest_get_assets( $request ) {
-		$repo   = $request->get_param( 'repo' );
+		$repo = $request->get_param( 'repo' );
+
+		// S3 objects have no listing API; accept the reference as-is.
+		if ( 0 === stripos( $repo, 's3://' ) ) {
+			$parsed = WC_GRD_S3::parse( $repo );
+			if ( is_wp_error( $parsed ) ) {
+				return new WP_REST_Response( array( 'message' => $parsed->get_error_message() ), 400 );
+			}
+
+			return new WP_REST_Response(
+				array(
+					'assets' => array(
+						array(
+							'name'       => basename( $parsed['key'] ),
+							'size'       => 0,
+							'size_label' => '',
+						),
+					),
+				),
+				200
+			);
+		}
+
 		$assets = $this->github->get_assets( $repo, true );
 
 		if ( is_wp_error( $assets ) ) {
