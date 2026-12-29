@@ -77,7 +77,7 @@ class WC_GRD_Frontend {
 				continue;
 			}
 
-			$url = $this->github->get_download_url( $order_id, $config['repo'], $config['asset'] );
+			$url = $this->get_item_download_url( $order_id, $config );
 			if ( is_wp_error( $url ) ) {
 				continue;
 			}
@@ -119,7 +119,7 @@ class WC_GRD_Frontend {
 				continue;
 			}
 
-			$url = $this->github->get_download_url( $order->get_id(), $config['repo'], $config['asset'] );
+			$url = $this->get_item_download_url( $order->get_id(), $config );
 			if ( is_wp_error( $url ) ) {
 				continue;
 			}
@@ -130,6 +130,37 @@ class WC_GRD_Frontend {
 		}
 
 		echo wp_kses_post( $html );
+	}
+
+	/**
+	 * Resolve the download URL for an item config, dispatching to S3
+	 * presigned URLs or the signed admin-ajax streaming route.
+	 *
+	 * @param int   $order_id Order ID (for logging).
+	 * @param array $config   Item config with repo/asset/name.
+	 * @return string|WP_Error
+	 */
+	public function get_item_download_url( $order_id, $config ) {
+		if ( 0 === stripos( $config['repo'], 's3://' ) ) {
+			$parsed = WC_GRD_S3::parse( $config['repo'] );
+			if ( is_wp_error( $parsed ) ) {
+				return $parsed;
+			}
+
+			$object_key = $parsed['key'];
+
+			// When the product names a specific asset, use it as the file
+			// name within the configured bucket path.
+			if ( ! empty( $config['asset'] ) ) {
+				$dir = rtrim( str_replace( '\\', '/', dirname( $object_key ) ), '/' );
+				$dir = '.' === $dir ? '' : $dir . '/';
+				$object_key = $dir . $config['asset'];
+			}
+
+			return WC_GRD_S3::presigned_url( $parsed['bucket'], $object_key );
+		}
+
+		return $this->github->get_download_url( $order_id, $config['repo'], $config['asset'] );
 	}
 
 	/**

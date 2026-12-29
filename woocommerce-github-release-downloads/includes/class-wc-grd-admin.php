@@ -126,6 +126,74 @@ class WC_GRD_Admin {
 					</tbody>
 				</table>
 
+				<h2 class="title"><?php esc_html_e( 'S3-compatible storage (optional)', 'wc-github-releases' ); ?></h2>
+				<table class="form-table" role="presentation">
+					<tbody>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_s3_endpoint"><?php esc_html_e( 'S3 Endpoint URL', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="url" name="<?php echo esc_attr( WC_GRD_S3_ENDPOINT_OPTION ); ?>" id="wc_grd_s3_endpoint"
+									value="<?php echo esc_attr( WC_GRD_S3::get_option( 'endpoint' ) ); ?>"
+									class="regular-text" placeholder="https://s3.example.com" />
+								<p class="description">
+									<?php esc_html_e( 'Base URL of your S3-compatible server (e.g. a Silo instance). Products can then reference files as s3://bucket/path/to/file.zip.', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_s3_region"><?php esc_html_e( 'S3 Region', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="text" name="<?php echo esc_attr( WC_GRD_S3_REGION_OPTION ); ?>" id="wc_grd_s3_region"
+									value="<?php echo esc_attr( WC_GRD_S3::get_option( 'region', 'us-east-1' ) ); ?>"
+									class="small-text" placeholder="us-east-1" />
+								<p class="description">
+									<?php esc_html_e( 'Most self-hosted S3 servers accept any region; "us-east-1" is the usual default.', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_s3_bucket"><?php esc_html_e( 'Default Bucket', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="text" name="<?php echo esc_attr( WC_GRD_S3_BUCKET_OPTION ); ?>" id="wc_grd_s3_bucket"
+									value="<?php echo esc_attr( WC_GRD_S3::get_option( 'bucket' ) ); ?>"
+									class="regular-text" placeholder="downloads" />
+								<p class="description">
+									<?php esc_html_e( 'Optional. Used when a product URL is in virtual-host style (bucket.endpoint).', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_s3_access_key"><?php esc_html_e( 'S3 Access Key', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="text" name="<?php echo esc_attr( WC_GRD_S3_ACCESS_KEY_OPTION ); ?>" id="wc_grd_s3_access_key"
+									value="<?php echo esc_attr( WC_GRD_S3::get_option( 'access_key' ) ); ?>"
+									class="regular-text" autocomplete="off" />
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="wc_grd_s3_secret_key"><?php esc_html_e( 'S3 Secret Key', 'wc-github-releases' ); ?></label>
+							</th>
+							<td>
+								<input type="password" name="<?php echo esc_attr( WC_GRD_S3_SECRET_KEY_OPTION ); ?>" id="wc_grd_s3_secret_key"
+									value="<?php echo esc_attr( WC_GRD_S3::get_option( 'secret_key' ) ); ?>"
+									class="regular-text" autocomplete="new-password" />
+								<p class="description">
+									<?php esc_html_e( 'Used only to sign short-lived presigned download URLs. Stored on this site only and never sent to customers.', 'wc-github-releases' ); ?>
+								</p>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+
 				<?php submit_button( __( 'Save Changes', 'wc-github-releases' ) ); ?>
 			</form>
 
@@ -135,7 +203,7 @@ class WC_GRD_Admin {
 			<ol style="list-style:decimal inside;max-width:600px;">
 				<li><?php esc_html_e( 'Paste a GitHub token above (and a GitLab URL + token if you use self-hosted GitLab), then save.', 'wc-github-releases' ); ?></li>
 				<li><?php esc_html_e( 'Edit a product and open the "GitHub Releases" tab in the product data panel (or the plugin panel in the block editor sidebar).', 'wc-github-releases' ); ?></li>
-				<li><?php esc_html_e( 'For GitHub enter owner/repository; for self-hosted GitLab paste the full project URL. Pick the release asset (e.g. my-app.zip).', 'wc-github-releases' ); ?></li>
+				<li><?php esc_html_e( 'For GitHub enter owner/repository; for self-hosted GitLab paste the full project URL; for S3 use s3://bucket/path/file.zip. Pick the release asset (e.g. my-app.zip).', 'wc-github-releases' ); ?></li>
 				<li><?php esc_html_e( 'Publish a release with that asset attached. Buyers then get a secure, expiring download link on their order page and in order emails.', 'wc-github-releases' ); ?></li>
 			</ol>
 		</div>
@@ -160,6 +228,21 @@ class WC_GRD_Admin {
 
 		$gitlab_url = isset( $_POST[ WC_GRD_GITLAB_URL_OPTION ] ) ? esc_url_raw( trim( wp_unslash( $_POST[ WC_GRD_GITLAB_URL_OPTION ] ) ) ) : '';
 		update_option( WC_GRD_GITLAB_URL_OPTION, $gitlab_url );
+
+		$s3_endpoint = isset( $_POST[ WC_GRD_S3_ENDPOINT_OPTION ] ) ? esc_url_raw( trim( wp_unslash( $_POST[ WC_GRD_S3_ENDPOINT_OPTION ] ) ) ) : '';
+		update_option( WC_GRD_S3_ENDPOINT_OPTION, $s3_endpoint );
+
+		$s3_region = isset( $_POST[ WC_GRD_S3_REGION_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_S3_REGION_OPTION ] ) ) : 'us-east-1';
+		update_option( WC_GRD_S3_REGION_OPTION, $s3_region );
+
+		$s3_bucket = isset( $_POST[ WC_GRD_S3_BUCKET_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_S3_BUCKET_OPTION ] ) ) : '';
+		update_option( WC_GRD_S3_BUCKET_OPTION, $s3_bucket );
+
+		$s3_access_key = isset( $_POST[ WC_GRD_S3_ACCESS_KEY_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_S3_ACCESS_KEY_OPTION ] ) ) : '';
+		update_option( WC_GRD_S3_ACCESS_KEY_OPTION, $s3_access_key );
+
+		$s3_secret_key = isset( $_POST[ WC_GRD_S3_SECRET_KEY_OPTION ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_S3_SECRET_KEY_OPTION ] ) ) : '';
+		update_option( WC_GRD_S3_SECRET_KEY_OPTION, $s3_secret_key );
 
 		wp_safe_redirect( admin_url( 'admin.php?page=wc-grd-settings&settings-updated=1' ) );
 		exit;
@@ -257,8 +340,8 @@ class WC_GRD_Admin {
 				<p class="form-field">
 					<label for="wc_grd_repo"><?php esc_html_e( 'Repository', 'wc-github-releases' ); ?></label>
 					<input type="text" name="<?php echo esc_attr( WC_GRD_PRODUCT_KEY ); ?>" id="wc_grd_repo"
-						value="<?php echo esc_attr( $repo ); ?>" placeholder="owner/repository or full GitLab project URL" class="input-text wc_grd_repo_input" style="width:60%;" autocomplete="off" />
-					<span class="description"><?php esc_html_e( 'Private repository whose latest release should be offered with this product. GitHub: owner/repository (e.g. chrism2015a/bambuddy-live-print) or a github.com URL. Self-hosted GitLab: the full project URL (e.g. https://git.example.com/group/project).', 'wc-github-releases' ); ?></span>
+						value="<?php echo esc_attr( $repo ); ?>" placeholder="owner/repo, GitLab URL or s3://bucket/file" class="input-text wc_grd_repo_input" style="width:60%;" autocomplete="off" />
+					<span class="description"><?php esc_html_e( 'Private repository whose latest release should be offered with this product. GitHub: owner/repository (e.g. chrism2015a/bambuddy-live-print) or a github.com URL. Self-hosted GitLab: the full project URL (e.g. https://git.example.com/group/project). S3: a reference like s3://bucket/path/file.zip, served via short-lived presigned URLs.', 'wc-github-releases' ); ?></span>
 				</p>
 
 				<p class="form-field">
@@ -361,6 +444,27 @@ class WC_GRD_Admin {
 		check_ajax_referer( 'wc_grd_assets_' . $post_id );
 
 		$repo = isset( $_POST['repo'] ) ? sanitize_text_field( wp_unslash( $_POST['repo'] ) ) : '';
+
+		// S3 objects: no listing API assumed; the product field is the
+		// source of truth, so just confirm the reference is usable.
+		if ( 0 === stripos( $repo, 's3://' ) ) {
+			$parsed = WC_GRD_S3::parse( $repo );
+			if ( is_wp_error( $parsed ) ) {
+				wp_send_json_error( array( 'message' => $parsed->get_error_message() ), 400 );
+			}
+
+			wp_send_json_success(
+				array(
+					'assets' => array(
+						array(
+							'name'       => basename( $parsed['key'] ),
+							'size_label' => '',
+						),
+					),
+				)
+			);
+		}
+
 		$assets = $this->github->get_assets( $repo );
 
 		if ( is_wp_error( $assets ) ) {
@@ -392,11 +496,16 @@ class WC_GRD_Admin {
 		$asset = isset( $_POST[ WC_GRD_ASSET_KEY ] ) ? sanitize_text_field( wp_unslash( $_POST[ WC_GRD_ASSET_KEY ] ) ) : '';
 
 		if ( ! empty( $repo ) ) {
-			$canonical = $this->github->canonicalize_repo( $repo );
-			if ( is_wp_error( $canonical ) ) {
-				return; // Leave the previous value intact on bad input.
+			if ( 0 === stripos( $repo, 's3://' ) ) {
+				// Keep S3 references as entered; parse() validates them at
+				// download time.
+			} else {
+				$canonical = $this->github->canonicalize_repo( $repo );
+				if ( is_wp_error( $canonical ) ) {
+					return; // Leave the previous value intact on bad input.
+				}
+				$repo = $canonical;
 			}
-			$repo = $canonical;
 		}
 
 		update_post_meta( $post_id, WC_GRD_PRODUCT_KEY, $repo );

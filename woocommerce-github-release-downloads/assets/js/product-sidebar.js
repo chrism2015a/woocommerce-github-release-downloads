@@ -111,7 +111,7 @@
 						onBlur: function () {
 							persist( cfg.repoKey, repoValue );
 						},
-						placeholder: 'owner/repo or GitLab project URL',
+						placeholder: 'owner/repo, GitLab URL or s3://bucket/file',
 						disabled: loading
 					} )
 				),

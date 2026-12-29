@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WooCommerce GitHub Release Downloads
  * Description:       Attach a private GitHub repository to WooCommerce products and give customers a secure, expiring download link for the latest release asset.
- * Version:           1.3.3
+ * Version:           1.4.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Mottershead IT Services
@@ -14,17 +14,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WC_GRD_VERSION', '1.3.3' );
+define( 'WC_GRD_VERSION', '1.4.0' );
 define( 'WC_GRD_FILE', __FILE__ );
 define( 'WC_GRD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WC_GRD_TOKEN_OPTION', 'wc_grd_github_token' );
 define( 'WC_GRD_GITLAB_TOKEN_OPTION', 'wc_grd_gitlab_token' );
 define( 'WC_GRD_GITLAB_URL_OPTION', 'wc_grd_gitlab_url' );
+define( 'WC_GRD_S3_ENDPOINT_OPTION', 'wc_grd_s3_endpoint' );
+define( 'WC_GRD_S3_REGION_OPTION', 'wc_grd_s3_region' );
+define( 'WC_GRD_S3_BUCKET_OPTION', 'wc_grd_s3_bucket' );
+define( 'WC_GRD_S3_ACCESS_KEY_OPTION', 'wc_grd_s3_access_key' );
+define( 'WC_GRD_S3_SECRET_KEY_OPTION', 'wc_grd_s3_secret_key' );
 define( 'WC_GRD_PRODUCT_KEY', '_wc_grd_github_repo' );
 define( 'WC_GRD_ASSET_KEY', '_wc_grd_github_asset' );
 define( 'WC_GRD_DOWNLOAD_KEY', '_wc_grd_github_download' );
 
 require_once WC_GRD_DIR . 'includes/class-wc-grd-github.php';
+require_once WC_GRD_DIR . 'includes/class-wc-grd-s3.php';
 require_once WC_GRD_DIR . 'includes/class-wc-grd-admin.php';
 require_once WC_GRD_DIR . 'includes/class-wc-grd-frontend.php';
 require_once WC_GRD_DIR . 'includes/class-wc-grd-block-editor.php';

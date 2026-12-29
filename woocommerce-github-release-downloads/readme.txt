@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,10 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.4.0 =
+* New: S3-compatible delivery. Configure your S3 server (endpoint, region, access key, secret key) under WooCommerce → GitHub Releases, then reference files in products as `s3://bucket/path/to/file.zip`. Customers get short-lived presigned URLs and download straight from the S3 server — files never stream through your web server. Works with any S3-compatible instance (Silo, MinIO, Wasabi, Cloudflare R2, etc.); no AWS SDK required.
+* The product "Repository" field now accepts `s3://` references alongside GitHub and GitLab values.
 
 = 1.3.3 =
 * Fixed GitLab releases whose file was attached by dragging it into the release notes (an `/uploads/...` link in the description). Those URLs require a logged-in browser session, so the plugin now resolves them via the project uploads API and streams the file through the authenticated API route. Verified against a GitLab 19.7 instance.
