@@ -325,7 +325,12 @@ class WC_GRD_Admin {
 		$assets      = array();
 		$error       = null;
 
-		if ( ! empty( $repo ) ) {
+		if ( ! empty( $repo ) && 0 === stripos( $repo, 's3://' ) ) {
+			// S3: the saved asset name is the only option.
+			if ( ! empty( $asset ) ) {
+				$assets = array( array( 'name' => $asset, 'size' => 0 ) );
+			}
+		} elseif ( ! empty( $repo ) ) {
 			$assets = $this->github->get_assets( $repo );
 			if ( is_wp_error( $assets ) ) {
 				$error = $assets->get_error_message();

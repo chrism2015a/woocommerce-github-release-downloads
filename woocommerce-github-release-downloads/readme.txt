@@ -4,7 +4,7 @@ Tags: woocommerce, github, downloads, digital goods, releases
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,11 @@ WooCommerce GitHub Release Downloads lets you attach a private GitHub repository
 3. Configure your GitHub token under WooCommerce → GitHub Releases.
 
 == Changelog ==
+
+= 1.4.2 =
+* Fixed "Invalid GitLab repository URL" errors when a product uses an `s3://` reference: the repository parsers now recognise S3 values and no longer treat them as GitLab URLs.
+* S3 products no longer need the asset dropdown — the file name is taken from the `s3://` reference itself, and the classic product tab shows the saved file without querying GitHub.
+* Simplified S3 download resolution: the presigned URL now points exactly at the configured object.
 
 = 1.4.1 =
 * Fixed "Load assets" in the block editor product sidebar failing for `s3://` references (the REST assets route now accepts S3 objects instead of querying GitHub).

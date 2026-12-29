@@ -40,7 +40,22 @@ class WC_GRD_Frontend {
 		$repo       = get_post_meta( $product_id, WC_GRD_PRODUCT_KEY, true );
 		$asset      = get_post_meta( $product_id, WC_GRD_ASSET_KEY, true );
 
-		if ( empty( $repo ) || empty( $asset ) ) {
+		if ( empty( $repo ) ) {
+			return null;
+		}
+
+		// S3 products only need the repository reference; the file name is
+		// taken from the reference itself when no asset is set.
+		if ( 0 === stripos( $repo, 's3://' ) ) {
+			if ( empty( $asset ) ) {
+				$parsed = WC_GRD_S3::parse( $repo );
+				$asset  = is_wp_error( $parsed ) ? '' : basename( $parsed['key'] );
+			}
+
+			if ( empty( $asset ) ) {
+				return null;
+			}
+		} elseif ( empty( $asset ) ) {
 			return null;
 		}
 
@@ -147,17 +162,7 @@ class WC_GRD_Frontend {
 				return $parsed;
 			}
 
-			$object_key = $parsed['key'];
-
-			// When the product names a specific asset, use it as the file
-			// name within the configured bucket path.
-			if ( ! empty( $config['asset'] ) ) {
-				$dir = rtrim( str_replace( '\\', '/', dirname( $object_key ) ), '/' );
-				$dir = '.' === $dir ? '' : $dir . '/';
-				$object_key = $dir . $config['asset'];
-			}
-
-			return WC_GRD_S3::presigned_url( $parsed['bucket'], $object_key );
+			return WC_GRD_S3::presigned_url( $parsed['bucket'], $parsed['key'] );
 		}
 
 		return $this->github->get_download_url( $order_id, $config['repo'], $config['asset'] );

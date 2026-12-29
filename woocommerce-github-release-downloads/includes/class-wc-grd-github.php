@@ -63,6 +63,13 @@ class WC_GRD_Github {
 			return new WP_Error( 'wc_grd_invalid_repo', __( 'Enter a repository.', 'wc-github-releases' ) );
 		}
 
+		// S3 object references are handled by WC_GRD_S3; pass them through
+		// untouched so callers that check for "s3://" first never reach the
+		// GitHub/GitLab parsers.
+		if ( 0 === stripos( $repo, 's3://' ) ) {
+			return array( 's3', '', $repo );
+		}
+
 		$parts = wp_parse_url( $repo );
 
 		if ( ! empty( $parts['host'] ) ) {
@@ -488,6 +495,15 @@ class WC_GRD_Github {
 	 * @return array|WP_Error List of arrays with name/size.
 	 */
 	public function get_assets( $repo, $force_bypass_cache = false ) {
+		// S3 objects are not releases; surface a clear message instead of
+		// letting the value fall through to the GitHub/GitLab parsers.
+		if ( 0 === stripos( trim( (string) $repo ), 's3://' ) ) {
+			return new WP_Error(
+				'wc_grd_s3_reference',
+				__( 'This product uses an S3 file. Enter the file name in the asset field directly (e.g. my-app.zip).', 'wc-github-releases' )
+			);
+		}
+
 		$release = $this->find_release_with_assets( $repo, $force_bypass_cache );
 		if ( is_wp_error( $release ) ) {
 			return $release;
@@ -547,6 +563,14 @@ class WC_GRD_Github {
 	 * @return array|WP_Error
 	 */
 	public function get_releases( $repo, $force_bypass_cache = false ) {
+		// S3 references are not releases.
+		if ( 0 === stripos( trim( (string) $repo ), 's3://' ) ) {
+			return new WP_Error(
+				'wc_grd_s3_reference',
+				__( 'This product uses an S3 file, which has no releases. Enter the file name in the asset field directly.', 'wc-github-releases' )
+			);
+		}
+
 		$detected = $this->detect_provider( $repo );
 		if ( is_wp_error( $detected ) ) {
 			return $detected;
